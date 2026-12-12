@@ -38,9 +38,9 @@ export const openContingencyModal = () => {
       </div>
 
       <div style="background-color: var(--tint-purple-bg); padding: 14px 16px; border-radius: 8px; border: 1px solid var(--tint-purple-border); border-left: 4px solid #9333EA;">
-        <strong style="color: var(--tint-purple-text);">4. Maternidade de Destino sem Camas ou Bloco Bloqueado:</strong>
+        <strong style="color: var(--tint-purple-text);">4. Sobrecarga na Urgência da Clínica Sagrada Esperança:</strong>
         <p style="color: var(--text-body); margin-top: 4px;">
-          O operador consulta no painel de capacidades as unidades obstétricas alternativas disponíveis na Província de Luanda (ex.: Lucrécia Paim, Augusto Ngangula, Hospital Geral de Luanda) e redireciona a viatura antes da chegada, com comunicação prévia mandatória.
+          A equipa consulta em tempo real os leitos livres por ala (Urgência, Sala de Partos, Internamento) e, em caso de superlotação ou necessidade terciária, coordena transferência segura para unidades de retaguarda (Hospital Municipal de Viana ou Maternidade Lucrécia Paim) com aviso prévio.
         </p>
       </div>
 

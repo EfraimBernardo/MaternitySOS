@@ -80,7 +80,7 @@ app.use(express.urlencoded({ extended: true }));
 app.get('/api/health', (req, res) => {
   res.json({
     status: 'online',
-    system: 'MATERNITY SOS — Coordenação de Emergências Obstétricas (Luanda)',
+    system: 'MATERNITY SOS — Sistema Web de Gestão Hospitalar para Urgências Obstétricas (Clínica Sagrada Esperança — Zango 2, Viana)',
     timestamp: new Date().toISOString(),
   });
 });
@@ -112,7 +112,7 @@ app.get('*', (req, res, next) => {
 // Regista o middleware de tratamento de erros (deve ficar sempre DEPOIS de todas as rotas)
 app.use(errorHandler);
 
-// Caminho do ficheiro de Unix Domain Socket para comunicação local ultra-rápida entre processos Linux
+// Caminho do ficheiro de Unix Domain Socket (usado apenas em ambientes Linux/macOS)
 const socketPath = '/tmp/mamasalva.sock';
 
 // Função assíncrona responsável por testar o PostgreSQL e subir o servidor
@@ -122,19 +122,11 @@ const startServer = async () => {
     const res = await db.query('SELECT NOW() AS db_time, current_database() AS db_name');
     console.log(`[Database] PostgreSQL conectado com sucesso à base: ${res.rows[0].db_name}`);
 
-    // Se já existir um ficheiro /tmp/mamasalva.sock de uma execução anterior, remove-o para evitar erro EADDRINUSE
-    if (fs.existsSync(socketPath)) {
-      try { fs.unlinkSync(socketPath); } catch (e) {}
-    }
-
     // Trata erros ao tentar abrir a porta TCP (especialmente se a porta 5000 já estiver ocupada por outro processo)
     server.on('error', (err) => {
       if (err.code === 'EADDRINUSE') {
         console.error(`\n[Erro de Porta] A porta ${config.port} já está em uso.`);
-        console.error(`Para liberar a porta no terminal Linux, execute:`);
-        console.error(`  fuser -k ${config.port}/tcp`);
-        console.error(`ou encontre e termine o processo com:`);
-        console.error(`  kill -9 $(lsof -t -i:${config.port} 2>/dev/null || ss -tlpn | grep :${config.port} | awk '{print $NF}' | sed -E 's/.*pid=([0-9]+).*/\\1/')\n`);
+        console.error(`No Windows PowerShell, verifique o processo com: netstat -ano | findstr :${config.port}\n`);
       } else {
         console.error('[HTTP Server Error]:', err);
       }
@@ -147,11 +139,19 @@ const startServer = async () => {
       console.log(`[HTTP Server] MATERNITY SOS Backend escutando na porta: ${config.port}`);
     });
 
-    // Inicia também um servidor HTTP adicional escutando num Unix Socket local (usado em integrações locais no mesmo host)
-    const unixServer = http.createServer(app);
-    unixServer.listen(socketPath, () => {
-      console.log(`[Unix Socket] API acessível localmente via socket: ${socketPath}`);
-    });
+    // Unix Domain Socket apenas em sistemas POSIX (Linux/macOS); no Windows usa-se apenas a porta TCP
+    if (process.platform !== 'win32') {
+      if (fs.existsSync(socketPath)) {
+        try { fs.unlinkSync(socketPath); } catch (e) {}
+      }
+      const unixServer = http.createServer(app);
+      unixServer.on('error', (err) => {
+        console.warn(`[Unix Socket] Aviso ao iniciar socket local (${socketPath}):`, err.message);
+      });
+      unixServer.listen(socketPath, () => {
+        console.log(`[Unix Socket] API acessível localmente via socket: ${socketPath}`);
+      });
+    }
 
     // Mensagem visual de confirmação de que tudo arrancou corretamente
     console.log(`================================================================`);

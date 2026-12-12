@@ -25,8 +25,8 @@ const getMaternities = async (req, res, next) => {
                WHERE o.maternidade_destino_id = m.id
                  AND o.estado_ocorrencia IN ('Ambulância a Caminho', 'Equipa no Local', 'Em Transporte para Maternidade', 'Chegada à Maternidade')
               ) AS chegadas_iminentes
-       FROM maternidades m
-       ORDER BY m.municipio, m.nome`
+        FROM maternidades m
+       ORDER BY m.is_unidade_principal DESC, m.id ASC`
     );
 
     res.json({
@@ -167,9 +167,121 @@ const updateMaternityCapacity = async (req, res, next) => {
   }
 };
 
+// Lista todos os leitos obstétricos de uma unidade hospitalar
+const getMaternityBeds = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const result = await db.query(
+      `SELECT l.*,
+              o.protocolo_codigo,
+              o.solicitante_nome,
+              o.prioridade,
+              o.estado_ocorrencia,
+              g.nome_completo AS gravida_nome
+       FROM leitos l
+       LEFT JOIN ocorrencias o ON l.ocorrencia_atual_id = o.id
+       LEFT JOIN gravidas g ON o.gravida_id = g.id
+       WHERE l.maternidade_id = $1
+       ORDER BY l.ala_setor, l.codigo_leito`,
+      [id]
+    );
+    res.json({ success: true, leitos: result.rows });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Atualiza estado de um leito (ex: Higienização -> Livre) e sincroniza camas livres da unidade
+const updateBedStatus = async (req, res, next) => {
+  try {
+    const { bedId } = req.params;
+    const { estado, observacoes } = req.body;
+    const valid = ['Livre', 'Ocupado', 'Higienização', 'Manutenção'];
+    if (!valid.includes(estado)) {
+      return res.status(400).json({ success: false, message: 'Estado de leito inválido.' });
+    }
+
+    const result = await db.query(
+      `UPDATE leitos
+       SET estado = $1,
+           observacoes = COALESCE($2, observacoes),
+           ocorrencia_atual_id = CASE WHEN $1 = 'Livre' THEN NULL ELSE ocorrencia_atual_id END,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3
+       RETURNING *`,
+      [estado, observacoes || null, bedId]
+    );
+
+    if (result.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Leito não encontrado.' });
+    }
+    const bed = result.rows[0];
+
+    const livresRes = await db.query(
+      `SELECT COUNT(*) AS livres FROM leitos WHERE maternidade_id = $1 AND estado = 'Livre'`,
+      [bed.maternidade_id]
+    );
+    await db.query(
+      `UPDATE maternidades SET camas_obstetricas_livres = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
+      [parseInt(livresRes.rows[0].livres, 10), bed.maternidade_id]
+    );
+
+    emitToAll('maternity:capacity_updated', { maternidade_id: bed.maternidade_id });
+
+    res.json({ success: true, message: `Leito ${bed.codigo_leito} atualizado para ${estado}.`, leito: bed });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Lista stock de medicamentos essenciais e banco de sangue da unidade
+const getMaternityInventory = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const result = await db.query(
+      `SELECT * FROM medicamentos_estoque WHERE maternidade_id = $1 ORDER BY categoria, nome_item`,
+      [id]
+    );
+    res.json({ success: true, estoque: result.rows });
+  } catch (err) {
+    next(err);
+  }
+};
+
+// Atualiza quantidade de medicamento/sangue em stock e calcula estado (Normal/Baixo/Crítico)
+const updateInventoryItem = async (req, res, next) => {
+  try {
+    const { itemId } = req.params;
+    const { quantidade_atual } = req.body;
+
+    const currentRes = await db.query('SELECT * FROM medicamentos_estoque WHERE id = $1', [itemId]);
+    if (currentRes.rows.length === 0) {
+      return res.status(404).json({ success: false, message: 'Item de stock não encontrado.' });
+    }
+    const item = currentRes.rows[0];
+    const qty = Math.max(0, parseInt(quantidade_atual, 10));
+    const status = qty === 0 ? 'Crítico' : qty <= item.estoque_minimo ? 'Baixo' : 'Normal';
+
+    const result = await db.query(
+      `UPDATE medicamentos_estoque
+       SET quantidade_atual = $1, estado_estoque = $2, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $3 RETURNING *`,
+      [qty, status, itemId]
+    );
+
+    res.json({ success: true, message: 'Stock atualizado com sucesso.', item: result.rows[0] });
+  } catch (err) {
+    next(err);
+  }
+};
+
 // Exporta as funções para maternities.routes.js
 module.exports = {
   getMaternities,
   getMaternityById,
   updateMaternityCapacity,
+  getMaternityBeds,
+  updateBedStatus,
+  getMaternityInventory,
+  updateInventoryItem,
 };

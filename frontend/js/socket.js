@@ -122,6 +122,10 @@ export const connectSocket = (user) => {
         'ambulance:position_updated',
         'ambulance:status_updated',
         'maternity:capacity_updated',
+        'clinical:critical_alert',
+        'clinical:vitals_recorded',
+        'clinical:exam_updated',
+        'clinical:medication_updated',
         'supervisor:alert',
       ];
 
@@ -129,8 +133,8 @@ export const connectSocket = (user) => {
       events.forEach((evt) => {
         socket.on(evt, (data) => {
           notifyListeners(evt, data);
-          // Se for um alerta de supervisão, também adiciona ao banner visual no topo do ecrã
-          if (evt === 'supervisor:alert') {
+          // Se for um alerta crítico clínico ou de supervisão, adiciona ao banner visual no topo do ecrã
+          if (evt === 'supervisor:alert' || evt === 'clinical:critical_alert') {
             addAlert(data);
           }
         });

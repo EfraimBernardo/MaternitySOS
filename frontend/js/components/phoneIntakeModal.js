@@ -22,8 +22,8 @@ export const openPhoneIntakeModal = ({ onCreated } = {}) => {
     solicitante_nome: '',
     solicitante_telefone: '',
     gravida_cadastrada: true,
-    municipio: 'Luanda',
-    bairro: 'Cazenga',
+    municipio: 'Viana',
+    bairro: 'Zango 2',
     rua: '',
     ponto_referencia: '',
     descricao_sintomas: '',
@@ -59,11 +59,11 @@ export const openPhoneIntakeModal = ({ onCreated } = {}) => {
       </div>
 
       <div style="background-color: var(--bg-subtle); padding: 14px; border-radius: 8px; border: 1px solid var(--border-subtle);">
-        <span style="font-size: 12.5px; font-weight: 700; color: var(--text-main); display: block; margin-bottom: 10px;">Localização Informada pelo Chamador (Luanda):</span>
+        <span style="font-size: 12.5px; font-weight: 700; color: var(--text-main); display: block; margin-bottom: 10px;">Localização Informada (Viana / Zango / Luanda):</span>
         <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 10px;">
           <div>
-            <label style="display: block; font-size: 11.5px; color: var(--text-dim); margin-bottom: 4px;">Bairro em Luanda *</label>
-            <input type="text" id="pi-bairro" required placeholder="Ex: Tala Hady, Cazenga" value="Cazenga" style="width: 100%;" />
+            <label style="display: block; font-size: 11.5px; color: var(--text-dim); margin-bottom: 4px;">Bairro / Zona *</label>
+            <input type="text" id="pi-bairro" required placeholder="Ex: Zango 2, Zango 3, Estalagem" value="Zango 2" style="width: 100%;" />
           </div>
           <div>
             <label style="display: block; font-size: 11.5px; color: var(--text-dim); margin-bottom: 4px;">Rua / Zona</label>
@@ -93,6 +93,15 @@ export const openPhoneIntakeModal = ({ onCreated } = {}) => {
       </div>
 
       <div>
+        <label style="display: block; font-size: 12px; font-weight: 600; color: var(--text-body); margin-bottom: 4px;">Triagem Inicial por 5 Cores (TCC) *</label>
+        <select id="pi-prioridade" style="width: 100%; margin-bottom: 10px;">
+          <option value="Nível 1 - Vermelho" selected>🔴 Vermelho — Emergente (Atendimento Imediato)</option>
+          <option value="Nível 2 - Laranja">🟠 Laranja — Muito Urgente (até 10 min)</option>
+          <option value="Nível 3 - Amarelo">🟡 Amarelo — Urgente (até 60 min)</option>
+          <option value="Nível 4 - Verde">🟢 Verde — Pouco Urgente (até 120 min)</option>
+          <option value="Nível 5 - Azul">🔵 Azul — Não Urgente (Programado)</option>
+        </select>
+
         <label style="display: block; font-size: 12px; font-weight: 600; color: var(--text-body); margin-bottom: 4px;">Descrição Clínica dos Sintomas / Relato do Chamador *</label>
         <textarea id="pi-sintomas" required rows="3" placeholder="Descreva o que a pessoa relata, tempo de sangramento ou dores..." style="width: 100%;"></textarea>
       </div>
@@ -106,8 +115,8 @@ export const openPhoneIntakeModal = ({ onCreated } = {}) => {
 
   // Abre o modal e liga todos os eventos dos campos e botões dentro de onMount
   openModal({
-    title: 'Atendimento Telefónico da Central 114',
-    subtitle: 'Registo rápido de chamada de emergência obstétrica recebida pelo operador de Luanda',
+    title: 'Call Center Integrado — Clínica Sagrada Esperança (114)',
+    subtitle: 'Registo rápido de chamada obstétrica, triagem inicial por 5 cores e aviso prévio à equipa médica',
     maxWidth: '720px',
     bodyHtml,
     onMount: (container, handleClose) => {
@@ -131,6 +140,9 @@ export const openPhoneIntakeModal = ({ onCreated } = {}) => {
       });
       container.querySelector('#pi-referencia').addEventListener('input', (e) => {
         formData.ponto_referencia = e.target.value;
+      });
+      container.querySelector('#pi-prioridade').addEventListener('change', (e) => {
+        formData.prioridade_atribuida = e.target.value;
       });
       container.querySelector('#pi-sintomas').addEventListener('input', (e) => {
         formData.descricao_sintomas = e.target.value;
@@ -175,11 +187,8 @@ export const openPhoneIntakeModal = ({ onCreated } = {}) => {
         submitBtn.textContent = 'A registar...';
         try {
           const payload = {
-            canal_entrada: 'Linha Telefónica 114',
             solicitante_nome: formData.solicitante_nome || 'Chamador Telefónico 114',
             solicitante_telefone: formData.solicitante_telefone,
-            tipo_solicitante: formData.gravida_cadastrada ? 'propria_gravida' : 'cidadao_desconhecido',
-            relacao_gravida: 'Atendimento Telefónico Central',
             gravida_cadastrada: formData.gravida_cadastrada,
             descricao_sintomas: formData.descricao_sintomas,
             sinais_alerta: formData.sinais_alerta,
@@ -187,14 +196,11 @@ export const openPhoneIntakeModal = ({ onCreated } = {}) => {
             bairro: formData.bairro,
             rua: formData.rua,
             ponto_referencia: formData.ponto_referencia,
-            latitude: -8.8105,
-            longitude: 13.2750,
-            origem_coordenadas: 'Registo Telefónico Central',
-            observacoes_iniciais: formData.observacoes_chamada,
-            prioridade: formData.prioridade_atribuida,
+            observacoes_chamada: formData.observacoes_chamada,
+            prioridade_atribuida: formData.prioridade_atribuida,
           };
 
-          const res = await api.createOccurrence(payload);
+          const res = await api.createPhoneIntake(payload);
           if (res.success) {
             if (onCreated) onCreated(res.ocorrencia);
             handleClose();

@@ -7,7 +7,7 @@
     "backend": "cd backend && npm start",
     "backend:dev": "cd backend && npm run dev",
     "frontend": "cd frontend && npm run dev",
-    "db:setup": "psql -h /tmp -p 5433 -U mamasalva_user -d mamasalva -f database/schema.sql && psql -h /tmp -p 5433 -U mamasalva_user -d mamasalva -f database/seed.sql"
+    "db:setup": "psql -h localhost -p 5432 -U postgres -d mamasalva -f database/schema.sql && psql -h localhost -p 5432 -U postgres -d mamasalva -f database/seed.sql"
   },
   "dependencies": {
     "bcryptjs": "^2.4.3"

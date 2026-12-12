@@ -31,7 +31,7 @@ const getAmbulances = async (req, res, next) => {
               o.longitude AS destino_lon,
               o.ponto_encontro_coordenadas
        FROM ambulancias a
-       LEFT JOIN ocorrencias o ON o.ambulancia_id = a.id AND o.estado_ocorrencia NOT IN ('Recepção Confirmada', 'Concluída', 'Cancelada')
+       LEFT JOIN ocorrencias o ON o.ambulancia_id = a.id AND o.estado_ocorrencia NOT IN ('Recepção Confirmada', 'Em Atendimento / Internada', 'Alta Clínica', 'Concluída', 'Cancelada')
        ORDER BY a.instituicao, a.codigo_identificacao`
     );
 
@@ -68,7 +68,7 @@ const getAmbulanceById = async (req, res, next) => {
               m.nome AS maternidade_destino_nome,
               m.sigla AS maternidade_destino_sigla
        FROM ambulancias a
-       LEFT JOIN ocorrencias o ON o.ambulancia_id = a.id AND o.estado_ocorrencia NOT IN ('Recepção Confirmada', 'Concluída', 'Cancelada')
+       LEFT JOIN ocorrencias o ON o.ambulancia_id = a.id AND o.estado_ocorrencia NOT IN ('Recepção Confirmada', 'Em Atendimento / Internada', 'Alta Clínica', 'Concluída', 'Cancelada')
        LEFT JOIN maternidades m ON o.maternidade_destino_id = m.id
        WHERE a.id = $1`,
       [id]

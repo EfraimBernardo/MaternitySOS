@@ -29,13 +29,12 @@ export const mountLoginPage = (container, { initialPortal = 'app' } = {}) => {
     error: '',                   // Mensagem de erro exibida em caixa vermelha caso falhe
   };
 
-  // Lista dos 5 perfis técnicos exibidos na secção "Acesso Demonstrativo Rápido"
   const adminAccounts = [
-    { role: 'administrador', label: 'Administrador Geral', name: 'Eng. Amílcar Cabral', email: 'admin@maternitysos.ao' },
-    { role: 'operador', label: 'Operador Call Center 114', name: 'Teresa Neto', email: 'operador@maternitysos.ao' },
-    { role: 'supervisor', label: 'Supervisor Central de Regulação', name: 'Dr. Rui Kapapelo', email: 'supervisor@maternitysos.ao' },
-    { role: 'equipa_emergencia', label: 'Equipa Resgate INEMA', name: 'Enf. Mateus Kipupa', email: 'equipa@maternitysos.ao' },
-    { role: 'maternidade', label: 'Maternidade Lucrécia Paim', name: 'Dra. Luísa Faria', email: 'maternidade@maternitysos.ao' },
+    { role: 'maternidade', label: 'Equipa Clínica & Urgência Obstétrica (Clínica Sagrada Esperança)', name: 'Dra. Luísa Faria (Médica Obstetra)', email: 'maternidade@maternitysos.ao' },
+    { role: 'operador', label: 'Call Center Integrado & Técnico de Triagem (5 Cores)', name: 'Teresa Neto', email: 'operador@maternitysos.ao' },
+    { role: 'supervisor', label: 'Obstetra Chefe / Regulação & Alertas Automáticos', name: 'Dr. Rui Kapapelo', email: 'supervisor@maternitysos.ao' },
+    { role: 'equipa_emergencia', label: 'Enfermagem / Equipa de Resgate da Clínica', name: 'Enf. Mateus Kipupa', email: 'equipa@maternitysos.ao' },
+    { role: 'administrador', label: 'Administrador Hospitalar & Relatórios Estatísticos', name: 'Eng. Amílcar Cabral', email: 'admin@maternitysos.ao' },
   ];
 
   // Reconstrói o HTML do ecrã de login conforme o estado atual e liga os eventos
@@ -52,28 +51,28 @@ export const mountLoginPage = (container, { initialPortal = 'app' } = {}) => {
       <div>
         <div style="text-align: center; margin-bottom: 26px;">
           <div style="width: 76px; height: 76px; border-radius: 50%; background-color: var(--tint-red-bg); border: 2.5px solid var(--tint-red-border); color: #DC2626; font-size: 36px; display: flex; align-items: center; justify-content: center; margin: 0 auto 16px;">🤰</div>
-          <h2 style="font-size: 24px; font-weight: 800; color: var(--text-main);">Bem-vinda ao MATERNITY SOS</h2>
-          <p style="font-size: 16px; color: var(--text-dim); margin-top: 6px; line-height: 1.5;">Aplicação simples e rápida para pedir socorro médico obstétrico em qualquer bairro de Luanda.</p>
+          <h2 style="font-size: 24px; font-weight: 800; color: var(--text-main);">Portal Web da Gestante — Clínica Sagrada Esperança</h2>
+          <p style="font-size: 16px; color: var(--text-dim); margin-top: 6px; line-height: 1.5;">Canal web de emergência obstétrica e pré-natal integrado ao Call Center da Clínica Sagrada Esperança (Zango 2, Viana).</p>
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 14px;">
           <button type="button" id="login-demo-gravida" ${state.loading ? 'disabled' : ''} style="background-color: #DC2626; color: #FFFFFF; padding: 18px 24px; border-radius: 14px; font-size: 18px; font-weight: 800; box-shadow: 0 5px 14px rgba(220, 38, 38, 0.3); display: flex; align-items: center; justify-content: center; gap: 12px; border: none;">
             <span style="font-size: 20px;">✨</span>
-            <span>${state.loading ? 'A aceder à App...' : 'Entrar na App MATERNITY SOS (Esperança Manuel)'}</span>
+            <span>${state.loading ? 'A aceder ao portal...' : 'Aceder como Gestante (Esperança Manuel — Zango 2)'}</span>
           </button>
 
           <button type="button" id="login-demo-cidadao" ${state.loading ? 'disabled' : ''} style="background-color: var(--tint-blue-bg); color: var(--primary); border: 1.5px solid var(--tint-blue-border); padding: 15px 20px; border-radius: 12px; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 10px;">
             <span style="font-size: 18px;">🤝</span>
-            <span>Entrar como Acompanhante / Cidadão (Ajudar Vizinha)</span>
+            <span>Aceder como Acompanhante / Familiar (Zango 3)</span>
           </button>
         </div>
 
         <div style="margin-top: 26px; padding: 16px 18px; background-color: var(--bg-subtle); border-radius: 12px; border: 1.5px solid var(--border-subtle); font-size: 15px; color: var(--text-muted); line-height: 1.55;">
           <div style="display: flex; align-items: center; gap: 8px; font-weight: 800; color: var(--text-main); margin-bottom: 6px;">
             <span style="font-size: 18px;">ℹ️</span>
-            <span>Emergência Direta em Luanda:</span>
+            <span>Call Center Integrado — Zango 2, Viana:</span>
           </div>
-          Pode também ligar gratuitamente para o número <strong>114</strong> ou marcar <strong>*114#</strong> sem gastar saldo no seu telemóvel.
+          Antes mesmo de chegar à clínica, pode ligar para o Call Center <strong>114</strong> ou marcar <strong>*114#</strong> para receber orientação imediata e avisar a nossa equipa obstétrica.
         </div>
       </div>
     `;
@@ -82,8 +81,8 @@ export const mountLoginPage = (container, { initialPortal = 'app' } = {}) => {
     const adminSectionHtml = `
       <div>
         <div style="margin-bottom: 22px;">
-          <h2 style="font-size: 22px; font-weight: 800; color: var(--text-main);">Acesso Administrativo & Operacional</h2>
-          <p style="font-size: 15px; color: var(--text-dim); margin-top: 4px;">Painel reservado para gestão do sistema, regulação médica e equipas de Luanda.</p>
+          <h2 style="font-size: 22px; font-weight: 800; color: var(--text-main);">Equipa Clínica, Call Center & Gestão Hospitalar</h2>
+          <p style="font-size: 15px; color: var(--text-dim); margin-top: 4px;">Acesso reservado a médicos obstetras, enfermeiras, parteiras, técnicos de triagem e operadores da Clínica Sagrada Esperança.</p>
         </div>
 
         <form id="login-standard-form" style="display: flex; flex-direction: column; gap: 16px;">
@@ -132,19 +131,19 @@ export const mountLoginPage = (container, { initialPortal = 'app' } = {}) => {
 
         <div style="text-align: center; margin-bottom: 28px;">
           <div style="width: 60px; height: 60px; border-radius: 16px; background-color: #DC2626; color: #FFFFFF; font-weight: 800; font-size: 28px; display: flex; align-items: center; justify-content: center; margin: 0 auto 12px; box-shadow: 0 4px 14px rgba(220, 38, 38, 0.28);">♥</div>
-          <h1 style="font-size: 28px; font-weight: 800; color: var(--text-main); letter-spacing: -0.02em;">MATERNITY SOS • Luanda</h1>
-          <p style="font-size: 16px; color: var(--text-dim); margin-top: 4px;">Sistema Integrado de Emergências Obstétricas da Província de Luanda</p>
+          <h1 style="font-size: 26px; font-weight: 800; color: var(--text-main); letter-spacing: -0.02em;">MATERNITY SOS • Clínica Sagrada Esperança</h1>
+          <p style="font-size: 15.5px; color: var(--text-dim); margin-top: 4px;">Sistema Web de Gestão Hospitalar para o Atendimento de Urgências Obstétricas (Zango 2, Viana, Luanda)</p>
         </div>
 
         <div style="width: 100%; max-width: 620px; background-color: var(--bg-surface); border: 1.5px solid var(--border-subtle); border-radius: 20px; padding: 36px 32px; box-shadow: var(--shadow-card-lg);">
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 10px; background-color: var(--bg-panel); padding: 6px; border-radius: 12px; margin-bottom: 28px;">
-            <button type="button" id="tab-portal-app" style="padding: 13px 16px; border-radius: 10px; font-size: 16px; font-weight: ${isApp ? '800' : '600'}; background-color: ${isApp ? 'var(--bg-surface)' : 'transparent'}; color: ${isApp ? 'var(--text-main)' : 'var(--text-dim)'}; box-shadow: ${isApp ? '0 2px 6px rgba(0,0,0,0.06)' : 'none'}; border: ${isApp ? '1px solid var(--border-strong)' : 'none'}; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <button type="button" id="tab-portal-app" style="padding: 13px 16px; border-radius: 10px; font-size: 15.5px; font-weight: ${isApp ? '800' : '600'}; background-color: ${isApp ? 'var(--bg-surface)' : 'transparent'}; color: ${isApp ? 'var(--text-main)' : 'var(--text-dim)'}; box-shadow: ${isApp ? '0 2px 6px rgba(0,0,0,0.06)' : 'none'}; border: ${isApp ? '1px solid var(--border-strong)' : 'none'}; display: flex; align-items: center; justify-content: center; gap: 8px;">
               <span style="font-size: 20px;">🤰</span>
-              <span>App da Gestante</span>
+              <span>Portal da Gestante (Web)</span>
             </button>
-            <button type="button" id="tab-portal-admin" style="padding: 13px 16px; border-radius: 10px; font-size: 16px; font-weight: ${!isApp ? '800' : '600'}; background-color: ${!isApp ? 'var(--bg-surface)' : 'transparent'}; color: ${!isApp ? 'var(--text-main)' : 'var(--text-dim)'}; box-shadow: ${!isApp ? '0 2px 6px rgba(0,0,0,0.06)' : 'none'}; border: ${!isApp ? '1px solid var(--border-strong)' : 'none'}; display: flex; align-items: center; justify-content: center; gap: 8px;">
+            <button type="button" id="tab-portal-admin" style="padding: 13px 16px; border-radius: 10px; font-size: 15.5px; font-weight: ${!isApp ? '800' : '600'}; background-color: ${!isApp ? 'var(--bg-surface)' : 'transparent'}; color: ${!isApp ? 'var(--text-main)' : 'var(--text-dim)'}; box-shadow: ${!isApp ? '0 2px 6px rgba(0,0,0,0.06)' : 'none'}; border: ${!isApp ? '1px solid var(--border-strong)' : 'none'}; display: flex; align-items: center; justify-content: center; gap: 8px;">
               <span style="font-size: 20px;">🏥</span>
-              <span>Área da Administração</span>
+              <span>Equipa Hospitalar & Call Center</span>
             </button>
           </div>
 
@@ -152,7 +151,7 @@ export const mountLoginPage = (container, { initialPortal = 'app' } = {}) => {
           ${isApp ? appSectionHtml : adminSectionHtml}
         </div>
 
-        <div style="text-align: center; margin-top: 28px; font-size: 14px; color: var(--text-faint);">Governo Provincial de Luanda • Ministério da Saúde • Direção Provincial de Saúde</div>
+        <div style="text-align: center; margin-top: 28px; font-size: 13.5px; color: var(--text-faint);">Clínica Sagrada Esperança (Zango 2, Viana) • IPAS N.º 3051 Zango Zero • Grupo 03 (2026/2027)</div>
       </div>
     `;
 

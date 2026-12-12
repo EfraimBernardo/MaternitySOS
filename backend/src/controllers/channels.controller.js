@@ -11,10 +11,14 @@
 
 // Acesso ao PostgreSQL
 const db = require('../db');
-// Serviços auxiliares de negócio (protocolo, triagem por palavras-chave, acessibilidade de zonas)
-const { generateProtocolCode, evaluateObstetricPriority, checkZoneAccessibility } = require('../services/occurrenceService');
-// Emissor Socket.IO para alertar a Central 114 em tempo real quando chegar pedido por USSD ou telefone
-const { emitToCentral } = require('../realtime/socketHandler');
+const {
+  generateProtocolCode,
+  evaluateObstetricPriority,
+  detectObstetricUrgencyType,
+  determineAlertedTeams,
+  checkZoneAccessibility,
+} = require('../services/occurrenceService');
+const { emitToCentral, emitToRole } = require('../realtime/socketHandler');
 // Serviço de auditoria
 const { logAudit } = require('../services/auditService');
 
@@ -42,7 +46,7 @@ const handleUssdSession = async (req, res, next) => {
       ussdSessions.set(sessionId, session);
 
       responseMessage =
-        'MATERNITY SOS Luanda (*114#)\n' +
+        'CLÍNICA SAGRADA ESPERANÇA (*114#)\n' +
         '1. Estou grávida e preciso de ajuda\n' +
         '2. Pedir ajuda para outra grávida\n' +
         '3. Grávida não cadastrada — Emergência\n' +
@@ -99,28 +103,28 @@ const handleUssdSession = async (req, res, next) => {
       // Avança para o último passo: pedir o bairro e ponto de referência
       session.step = 'GRAVIDA_LOCAL';
       responseMessage =
-        'Indique o seu Bairro e Ponto de Referência em Luanda:\n' +
-        '(Ex: Cazenga, Tala Hady, perto da Esquadra)';
+        'Indique o seu Bairro/Zona e Ponto de Referência (Viana/Zango):\n' +
+        '(Ex: Zango 2, perto do Mercado)';
     } else if (session.step === 'GRAVIDA_LOCAL') {
       // Guarda a localização descritiva e marca a sessão como concluída
       session.data.localizacao_texto = trimmedText;
       isEnd = true;
 
-      // Gera protocolo único, extrai o bairro antes da primeira vírgula e consulta acessibilidade e triagem
       const protocolo = await generateProtocolCode();
-      const bairroEstimado = trimmedText.split(',')[0].trim() || 'Luanda Centro';
-      const zonaInfo = await checkZoneAccessibility(bairroEstimado, 'Luanda');
+      const bairroEstimado = trimmedText.split(',')[0].trim() || 'Zango 2';
+      const zonaInfo = await checkZoneAccessibility(bairroEstimado, 'Viana');
       const triagem = evaluateObstetricPriority([], session.data.descricao_sintomas);
+      const urgencyType = detectObstetricUrgencyType([], session.data.descricao_sintomas);
+      const equipas = determineAlertedTeams(triagem.prioridadeSugerida);
 
-      // Grava a nova ocorrência no PostgreSQL (etapa 2 = Registo da Ocorrência, estado = 'Nova')
       await db.query(
         `INSERT INTO ocorrencias (
           protocolo_codigo, canal_entrada, solicitante_nome, solicitante_telefone, tipo_solicitante,
-          relacao_gravida, gravida_cadastrada, descricao_sintomas, prioridade, justificativa_prioridade,
+          relacao_gravida, gravida_cadastrada, descricao_sintomas, tipo_urgencia_obstetrica, prioridade, justificativa_prioridade,
           municipio, bairro, ponto_referencia, origem_coordenadas, zona_vulneravel_id, classificacao_acesso_local,
-          etapa_atual, estado_ocorrencia, latitude, longitude
+          etapa_atual, estado_ocorrencia, maternidade_destino_id, maternidade_comunicada, equipas_alertadas, latitude, longitude
         ) VALUES (
-          $1, 'USSD *114#', $2, $3, $4, 'Própria', true, $5, $6, $7, 'Luanda', $8, $9, 'USSD Texto', $10, $11, 2, 'Nova', $12, $13
+          $1, 'USSD *114#', $2, $3, $4, 'Própria', true, $5, $6, $7, $8, 'Viana', $9, $10, 'USSD Texto', $11, $12, 2, 'Nova', 1, true, $13, $14, $15
         )`,
         [
           protocolo,
@@ -128,22 +132,23 @@ const handleUssdSession = async (req, res, next) => {
           phoneNumber,
           session.data.tipo_solicitante,
           session.data.descricao_sintomas,
+          urgencyType,
           triagem.prioridadeSugerida,
-          `Criado via canal USSD sem GPS automático. Localização descritiva fornecida: ${trimmedText}`,
+          `Criado via USSD *114# (Clínica Sagrada Esperança). Local: ${trimmedText}`,
           bairroEstimado,
           trimmedText,
           zonaInfo.id || null,
           zonaInfo.classificacao_acesso,
-          zonaInfo.latitude || -8.8383,
-          zonaInfo.longitude || 13.2344,
+          equipas,
+          zonaInfo.latitude || -8.9650,
+          zonaInfo.longitude || 13.3850,
         ]
       );
 
-      // Regista automaticamente o envio de um SMS de confirmação com o número do protocolo
       await db.query(
         `INSERT INTO mensagens_sms_ussd (telefone_destino, tipo, conteudo)
          VALUES ($1, 'SMS_ENVIADO', $2)`,
-        [phoneNumber, `MATERNITY SOS: Ocorrência ${protocolo} gerada via *114#. Central 114 informada. Mantenha telefone livre.`]
+        [phoneNumber, `CLÍNICA SAGRADA ESPERANÇA: Protocolo ${protocolo} gerado via *114#. Call Center e Urgência Obstétrica informados.`]
       );
 
       // Emite alerta em tempo real para todos os operadores da Central 114
@@ -176,31 +181,35 @@ const handleUssdSession = async (req, res, next) => {
       isEnd = true;
 
       const protocolo = await generateProtocolCode();
-      const bairroEstimado = session.data.localizacao_texto.split(',')[0].trim() || 'Luanda';
-      const zonaInfo = await checkZoneAccessibility(bairroEstimado, 'Luanda');
+      const bairroEstimado = session.data.localizacao_texto.split(',')[0].trim() || 'Zango 2';
+      const zonaInfo = await checkZoneAccessibility(bairroEstimado, 'Viana');
       const triagem = evaluateObstetricPriority([], trimmedText);
+      const urgencyType = detectObstetricUrgencyType([], trimmedText);
+      const equipas = determineAlertedTeams(triagem.prioridadeSugerida);
 
       await db.query(
         `INSERT INTO ocorrencias (
           protocolo_codigo, canal_entrada, solicitante_nome, solicitante_telefone, tipo_solicitante,
-          relacao_gravida, gravida_cadastrada, descricao_sintomas, prioridade, justificativa_prioridade,
+          relacao_gravida, gravida_cadastrada, descricao_sintomas, tipo_urgencia_obstetrica, prioridade, justificativa_prioridade,
           municipio, bairro, ponto_referencia, origem_coordenadas, zona_vulneravel_id, classificacao_acesso_local,
-          etapa_atual, estado_ocorrencia, latitude, longitude
+          etapa_atual, estado_ocorrencia, maternidade_destino_id, maternidade_comunicada, equipas_alertadas, latitude, longitude
         ) VALUES (
-          $1, 'USSD *114#', 'Cidadão Auxílio (*114#)', $2, 'cidadao_conhecido', 'Acompanhante / Vizinho', true, $3, $4, $5, 'Luanda', $6, $7, 'USSD Texto', $8, $9, 2, 'Nova', $10, $11
+          $1, 'USSD *114#', 'Cidadão Auxílio (*114#)', $2, 'cidadao_conhecido', 'Acompanhante / Vizinho', true, $3, $4, $5, $6, 'Viana', $7, $8, 'USSD Texto', $9, $10, 2, 'Nova', 1, true, $11, $12, $13
         )`,
         [
           protocolo,
           phoneNumber,
           session.data.descricao_sintomas,
+          urgencyType,
           triagem.prioridadeSugerida,
           `USSD Cidadão Auxílio. Ref: ${session.data.localizacao_texto}`,
           bairroEstimado,
           session.data.localizacao_texto,
           zonaInfo.id || null,
           zonaInfo.classificacao_acesso,
-          zonaInfo.latitude || -8.8383,
-          zonaInfo.longitude || 13.2344,
+          equipas,
+          zonaInfo.latitude || -8.9650,
+          zonaInfo.longitude || 13.3850,
         ]
       );
 
@@ -230,7 +239,6 @@ const handleUssdSession = async (req, res, next) => {
 // Atendimento Telefónico Direto pela Central (114): operador preenche durante a chamada verbal e já valida a triagem (Etapa 3)
 const createPhoneIntake = async (req, res, next) => {
   try {
-    // Extrai todos os campos do formulário de atendimento telefónico
     const {
       solicitante_nome,
       solicitante_telefone,
@@ -239,102 +247,119 @@ const createPhoneIntake = async (req, res, next) => {
       gravida_cadastrada = true,
       descricao_sintomas,
       sinais_alerta = [],
+      tipo_urgencia_obstetrica,
       prioridade_atribuida,
-      municipio = 'Luanda',
+      orientacao_call_center,
+      municipio = 'Viana',
       bairro,
       rua,
       ponto_referencia,
       observacoes_chamada,
     } = req.body;
 
-    // Valida os campos mínimos obrigatórios para conseguir despachar socorro
     if (!solicitante_telefone || !descricao_sintomas || !bairro || !ponto_referencia) {
       return res.status(400).json({
         success: false,
-        message: 'Telefone, descrição, bairro e ponto de referência são obrigatórios no registo telefónico 114.',
+        message: 'Telefone, descrição, bairro/zona e ponto de referência são obrigatórios no registo telefónico.',
       });
     }
 
-    // Se o operador informou Nº de processo, tenta associar automaticamente ao registo clínico da grávida
     let resolvedGravidaId = null;
     if (numero_processo) {
       const g = await db.query('SELECT id FROM gravidas WHERE numero_processo = $1', [numero_processo.trim()]);
       if (g.rows.length > 0) resolvedGravidaId = g.rows[0].id;
     }
 
-    // Gera protocolo único, verifica acessibilidade da zona e calcula sugestão clínica de prioridade
     const protocolo = await generateProtocolCode();
     const zonaInfo = await checkZoneAccessibility(bairro, municipio);
 
     const triagem = evaluateObstetricPriority(sinais_alerta, descricao_sintomas);
-    // Usa a prioridade escolhida manualmente pelo operador ou a sugestão automática do protocolo
     const prioridadeFinal = prioridade_atribuida || triagem.prioridadeSugerida;
+    const urgencyType = tipo_urgencia_obstetrica || detectObstetricUrgencyType(sinais_alerta, descricao_sintomas);
+    const equipas = determineAlertedTeams(prioridadeFinal);
+    const isCritical = prioridadeFinal === 'Nível 1 - Vermelho' || prioridadeFinal === 'Nível 2 - Laranja';
 
-    // Como é inserido diretamente por um operador 114, já entra diretamente na Etapa 3 ('Aguardando Despacho')
     const result = await db.query(
       `INSERT INTO ocorrencias (
         protocolo_codigo, canal_entrada, gravida_id, solicitante_nome, solicitante_telefone,
         tipo_solicitante, relacao_gravida, gravida_cadastrada, descricao_sintomas, sinais_alerta,
-        prioridade, justificativa_prioridade, triagem_validada_por, triagem_data,
+        tipo_urgencia_obstetrica, prioridade, justificativa_prioridade, triagem_validada_por, triagem_data,
         municipio, bairro, rua, ponto_referencia, origem_coordenadas, zona_vulneravel_id,
         classificacao_acesso_local, etapa_atual, estado_ocorrencia, operador_atribuido_id,
+        maternidade_destino_id, maternidade_comunicada, maternidade_comunicada_em, equipas_alertadas, orientacao_call_center,
+        alerta_supervisor_ativo, motivo_alerta_supervisor,
         tempo_inicio, tempo_primeira_resposta, observacoes_gerais, latitude, longitude
       ) VALUES (
-        $1, 'Chamada Telefónica 114', $2, $3, $4, 'operador_114', 'Atendimento Verbal Telefónico', $5, $6, $7,
-        $8, $9, $10, CURRENT_TIMESTAMP, $11, $12, $13, $14, 'Entrada Manual', $15,
-        $16, 3, 'Aguardando Despacho', $10, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $17, $18, $19
+        $1, 'Chamada Telefónica 114', $2, $3, $4, 'operador_114', 'Atendimento Call Center Clínica', $5, $6, $7,
+        $8, $9, $10, $11, CURRENT_TIMESTAMP, $12, $13, $14, $15, 'Entrada Manual', $16,
+        $17, 3, 'Aguardando Despacho', $11,
+        1, true, CURRENT_TIMESTAMP, $18, $19,
+        $20, $21,
+        CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, $22, $23, $24
       ) RETURNING *`,
       [
         protocolo,
         resolvedGravidaId,
-        solicitante_nome || gravida_nome || 'Chamada Telefónica 114',
+        solicitante_nome || gravida_nome || 'Chamada Call Center',
         solicitante_telefone,
         gravida_cadastrada,
         descricao_sintomas,
         sinais_alerta,
+        urgencyType,
         prioridadeFinal,
-        `Registo direto de chamada 114 validado pelo operador ${req.user.nome}. ${triagem.justificativa}`,
+        `Atendimento Call Center Clínica Sagrada Esperança validado por ${req.user.nome}. ${triagem.justificativa}`,
         req.user.id,
-        municipio,
+        municipio || 'Viana',
         bairro,
         rua || 'Via telefónica',
         ponto_referencia,
         zonaInfo.id || null,
         zonaInfo.classificacao_acesso,
-        `[Atendimento 114]: ${observacoes_chamada || 'Sem anotações complementares.'}`,
-        zonaInfo.latitude || -8.8383,
-        zonaInfo.longitude || 13.2344,
+        equipas,
+        orientacao_call_center || 'Orientada a dirigir-se à Urgência Obstétrica da Clínica Sagrada Esperança (Zango 2) ou aguardar viatura.',
+        isCritical,
+        isCritical ? `Aviso prévio Call Center (${prioridadeFinal}): ${urgencyType}. Equipas acionadas: ${equipas.join(', ')}.` : null,
+        `[Atendimento Call Center]: ${observacoes_chamada || 'Sem anotações complementares.'}`,
+        zonaInfo.latitude || -8.9650,
+        zonaInfo.longitude || 13.3850,
       ]
     );
 
     const novaOc = result.rows[0];
 
-    // Grava o primeiro marco no histórico de etapas da ocorrência
     await db.query(
       `INSERT INTO ocorrencia_historico_estados (ocorrencia_id, etapa, estado_anterior, estado_novo, atualizado_por_usuario_id, descricao_evento, detalhes_json)
        VALUES ($1, 3, 'Nova', 'Aguardando Despacho', $2, $3, $4)`,
       [
         novaOc.id,
         req.user.id,
-        `Chamada 114 acolhida e triada com prioridade ${prioridadeFinal}.`,
-        JSON.stringify({ prioridade: prioridadeFinal, canal: 'Chamada Telefónica 114' }),
+        `Chamada recebida no Call Center e triada como ${prioridadeFinal}. Aviso prévio enviado à Clínica Sagrada Esperança.`,
+        JSON.stringify({ prioridade: prioridadeFinal, canal: 'Chamada Telefónica 114', equipas_alertadas: equipas }),
       ]
     );
 
-    // Grava na auditoria do sistema
     await logAudit({
       usuarioId: req.user.id,
       usuarioNome: req.user.nome,
       perfil: req.user.perfil,
-      acao: 'CHAMADA_TELEFONICA_114',
+      acao: 'CHAMADA_CALL_CENTER_CLINICA',
       entidade: 'ocorrencias',
       entidadeId: novaOc.id,
       ipOrigem: req.ip,
-      detalhes: `Chamada 114 acolhida para bairro ${bairro}. Protocolo: ${protocolo}`,
+      detalhes: `Chamada Call Center acolhida para ${bairro} (${prioridadeFinal}). Protocolo: ${protocolo}`,
     });
 
-    // Atualiza em tempo real o painel de despacho de todos os operadores e supervisores
     emitToCentral('occurrence:created', novaOc);
+    emitToRole('maternidade', 'occurrence:maternity_notified', { ocorrencia: novaOc });
+    if (isCritical) {
+      emitToRole('maternidade', 'clinical:critical_alert', {
+        tipo: 'AVISO_PREVIO_CRITICO',
+        ocorrenciaId: novaOc.id,
+        protocolo_codigo: protocolo,
+        prioridade: prioridadeFinal,
+        motivo: `Aviso Prévio Call Center (${prioridadeFinal}): ${urgencyType} — ${bairro}.`,
+      });
+    }
 
     res.status(201).json({
       success: true,

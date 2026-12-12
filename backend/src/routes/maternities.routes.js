@@ -19,15 +19,24 @@ const { authorizeRoles } = require('../middlewares/rbac');
 // Todas as rotas de maternidades exigem utilizador autenticado
 router.use(authenticateToken);
 
-// GET /api/maternities -> lista todas as maternidades com vagas, médicos de turno e estado do bloco operatório
 router.get('/', maternitiesController.getMaternities);
-// GET /api/maternities/:id -> detalhes de uma maternidade específica
 router.get('/:id', maternitiesController.getMaternityById);
-// PUT /api/maternities/:id/capacity -> atualiza camas livres, estado do bloco cirúrgico e lotação
+router.get('/:id/beds', maternitiesController.getMaternityBeds);
+router.get('/:id/inventory', maternitiesController.getMaternityInventory);
 router.put(
   '/:id/capacity',
   authorizeRoles('maternidade', 'supervisor', 'administrador'),
   maternitiesController.updateMaternityCapacity
+);
+router.put(
+  '/beds/:bedId',
+  authorizeRoles('maternidade', 'supervisor', 'administrador'),
+  maternitiesController.updateBedStatus
+);
+router.put(
+  '/inventory/:itemId',
+  authorizeRoles('maternidade', 'supervisor', 'administrador'),
+  maternitiesController.updateInventoryItem
 );
 
 // Exporta o roteador para /api/maternities

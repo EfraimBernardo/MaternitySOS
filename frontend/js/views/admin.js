@@ -150,13 +150,37 @@ export const mountAdminDashboard = (container) => {
       )
       .join('');
 
-    // Lista de ocorrências por município de Luanda
+    // Distribuição pelas 5 cores da Triagem Obstétrica (TCC)
+    const coresHtml = (kpis.distribuicao_cores || [])
+      .map(
+        (c) => `
+        <div style="display: flex; justify-content: space-between; align-items: center; background-color: #F8FAFC; padding: 10px 16px; border-radius: 10px; border: 1.5px solid #E2E8F0; font-size: 14px;">
+          <span style="color: #1E293B; font-weight: 700;">${escapeHtml(c.prioridade)}</span>
+          <strong class="tabular-nums" style="color: #0284C7; font-size: 15px;">${escapeHtml(c.total)} casos</strong>
+        </div>
+      `
+      )
+      .join('');
+
+    // Distribuição por tipo de urgência obstétrica (TCC Secção 1.2.3)
+    const urgenciasHtml = (kpis.distribuicao_urgencias || [])
+      .map(
+        (u) => `
+        <div style="display: flex; justify-content: space-between; align-items: center; background-color: #F8FAFC; padding: 10px 16px; border-radius: 10px; border: 1.5px solid #E2E8F0; font-size: 14px;">
+          <span style="color: #1E293B; font-weight: 700;">${escapeHtml(u.tipo_urgencia)}</span>
+          <strong class="tabular-nums" style="color: #DC2626; font-size: 15px;">${escapeHtml(u.total)}</strong>
+        </div>
+      `
+      )
+      .join('');
+
+    // Lista de ocorrências por bairro/zona de Viana e Luanda
     const municipiosHtml = (kpis.distribuicao_municipios || [])
       .map(
         (m) => `
         <div style="display: flex; justify-content: space-between; align-items: center; background-color: #F8FAFC; padding: 12px 18px; border-radius: 10px; border: 1.5px solid #E2E8F0; font-size: 15px;">
           <span style="color: #1E293B; font-weight: 700;">${escapeHtml(m.municipio)}</span>
-          <strong class="tabular-nums" style="color: #059669; font-size: 16px;">${escapeHtml(m.total)} emergências</strong>
+          <strong class="tabular-nums" style="color: #059669; font-size: 16px;">${escapeHtml(m.total)} atendimentos</strong>
         </div>
       `
       )
@@ -164,46 +188,58 @@ export const mountAdminDashboard = (container) => {
 
     return `
       <div style="display: flex; flex-direction: column; gap: 26px;">
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 18px;">
-          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 5px rgba(0,0,0,0.04);">
-            <div style="font-size: 14px; color: #64748B; font-weight: 700;">Total de Ocorrências</div>
-            <div class="tabular-nums" style="font-size: 34px; font-weight: 800; color: #0F172A; margin-top: 6px;">${escapeHtml(kpis.ocorrencias.total_ocorrencias)}</div>
-            <div style="font-size: 13px; color: #DC2626; font-weight: 700; margin-top: 4px;">${escapeHtml(kpis.ocorrencias.ativas)} em andamento (${escapeHtml(kpis.ocorrencias.ativas_nivel_1)} críticas L1)</div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px;">
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 20px;">
+            <div style="font-size: 13.5px; color: #64748B; font-weight: 700;">Total de Urgências Obstétricas</div>
+            <div class="tabular-nums" style="font-size: 32px; font-weight: 800; color: #0F172A; margin-top: 6px;">${escapeHtml(kpis.ocorrencias.total_ocorrencias)}</div>
+            <div style="font-size: 12.5px; color: #DC2626; font-weight: 700; margin-top: 4px;">${escapeHtml(kpis.ocorrencias.ativas)} ativas • ${escapeHtml(kpis.ocorrencias.altas_clinicas || 0)} altas clínicas</div>
           </div>
 
-          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 5px rgba(0,0,0,0.04);">
-            <div style="font-size: 14px; color: #64748B; font-weight: 700;">Média de Resposta da Central</div>
-            <div class="tabular-nums" style="font-size: 34px; font-weight: 800; color: #0284C7; margin-top: 6px;">${escapeHtml(kpis.tempos_medios_minutos.media_minutos_primeira_resposta || '4.2')} min</div>
-            <div style="font-size: 13px; color: #64748B; margin-top: 4px;">Entre o registo e a triagem clínica</div>
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 20px;">
+            <div style="font-size: 13.5px; color: #64748B; font-weight: 700;">Leitos Clínica Sagrada Esperança</div>
+            <div class="tabular-nums" style="font-size: 32px; font-weight: 800; color: #059669; margin-top: 6px;">${escapeHtml(kpis.leitos?.leitos_livres || 0)} / ${escapeHtml(kpis.leitos?.total_leitos || 0)}</div>
+            <div style="font-size: 12.5px; color: #64748B; margin-top: 4px;">Livres (${escapeHtml(kpis.leitos?.leitos_ocupados || 0)} ocupados)</div>
           </div>
 
-          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 5px rgba(0,0,0,0.04);">
-            <div style="font-size: 14px; color: #64748B; font-weight: 700;">Tempo de Despacho de Viatura</div>
-            <div class="tabular-nums" style="font-size: 34px; font-weight: 800; color: #D97706; margin-top: 6px;">${escapeHtml(kpis.tempos_medios_minutos.media_minutos_atribuicao_equipa || '8.5')} min</div>
-            <div style="font-size: 13px; color: #64748B; margin-top: 4px;">Atribuição efetiva à ambulância INEMA</div>
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 20px;">
+            <div style="font-size: 13.5px; color: #64748B; font-weight: 700;">Média de Resposta (Call Center)</div>
+            <div class="tabular-nums" style="font-size: 32px; font-weight: 800; color: #0284C7; margin-top: 6px;">${escapeHtml(kpis.tempos_medios_minutos.media_minutos_primeira_resposta || '4.0')} min</div>
+            <div style="font-size: 12.5px; color: #64748B; margin-top: 4px;">Do registo à triagem por 5 cores</div>
           </div>
 
-          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px; box-shadow: 0 2px 5px rgba(0,0,0,0.04);">
-            <div style="font-size: 14px; color: #64748B; font-weight: 700;">Taxa de Geolocalização Identificada</div>
-            <div class="tabular-nums" style="font-size: 34px; font-weight: 800; color: #059669; margin-top: 6px;">${escapeHtml(kpis.geolocalizacao.perc_geolocalizacao_identificada || '100')}%</div>
-            <div style="font-size: 13px; color: #059669; font-weight: 700; margin-top: 4px;">GPS ou Bairro de Luanda mapeado</div>
-          </div>
-        </div>
-
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 22px;">
-          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 24px; box-shadow: 0 2px 5px rgba(0,0,0,0.04);">
-            <h3 style="font-size: 17px; font-weight: 800; color: #0F172A; margin-bottom: 16px;">Distribuição por Canais de Entrada em Luanda:</h3>
-            <div style="display: flex; flex-direction: column; gap: 12px;">${channelsHtml}</div>
-          </div>
-
-          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 24px; box-shadow: 0 2px 5px rgba(0,0,0,0.04);">
-            <h3 style="font-size: 17px; font-weight: 800; color: #0F172A; margin-bottom: 16px;">Ocorrências por Município de Luanda:</h3>
-            <div style="display: flex; flex-direction: column; gap: 12px;">${municipiosHtml}</div>
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 20px;">
+            <div style="font-size: 13.5px; color: #64748B; font-weight: 700;">Alertas Vitais &amp; Exames</div>
+            <div class="tabular-nums" style="font-size: 32px; font-weight: 800; color: #D97706; margin-top: 6px;">${escapeHtml(kpis.clinico?.sinais_vitais_criticos || 0)} alertas</div>
+            <div style="font-size: 12.5px; color: #64748B; margin-top: 4px;">${escapeHtml(kpis.clinico?.exames_concluidos || 0)} exames concluídos • ${escapeHtml(kpis.clinico?.medicacoes_administradas || 0)} medicações</div>
           </div>
         </div>
 
-        <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 24px; box-shadow: 0 2px 5px rgba(0,0,0,0.04);">
-          <h3 style="font-size: 17px; font-weight: 800; color: #0F172A; margin-bottom: 16px;">Mapa Operacional Integrado da Província de Luanda:</h3>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px;">
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px;">
+            <h3 style="font-size: 16px; font-weight: 800; color: #0F172A; margin-bottom: 14px;">Triagem Obstétrica por 5 Cores (TCC):</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">${coresHtml}</div>
+          </div>
+
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px;">
+            <h3 style="font-size: 16px; font-weight: 800; color: #0F172A; margin-bottom: 14px;">Principais Tipos de Urgências Obstétricas:</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">${urgenciasHtml}</div>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 20px;">
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px;">
+            <h3 style="font-size: 16px; font-weight: 800; color: #0F172A; margin-bottom: 14px;">Canais de Entrada (Call Center &amp; Web):</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">${channelsHtml}</div>
+          </div>
+
+          <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 22px;">
+            <h3 style="font-size: 16px; font-weight: 800; color: #0F172A; margin-bottom: 14px;">Atendimentos por Bairro / Zona (Viana / Zango):</h3>
+            <div style="display: flex; flex-direction: column; gap: 10px;">${municipiosHtml}</div>
+          </div>
+        </div>
+
+        <div style="background-color: #FFFFFF; border: 1.5px solid #E2E8F0; border-radius: 14px; padding: 24px;">
+          <h3 style="font-size: 17px; font-weight: 800; color: #0F172A; margin-bottom: 16px;">Mapa Operacional — Viana / Zango 2 (Clínica Sagrada Esperança):</h3>
           ${renderLuandaMap({
             height: '400px',
             ambulances: state.ambulances,

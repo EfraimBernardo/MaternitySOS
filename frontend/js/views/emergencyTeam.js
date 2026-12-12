@@ -94,8 +94,8 @@ export const mountEmergencyTeamDashboard = (container, { user }) => {
     state.simulating = true;
     render();
 
-    const targetLat = state.assignedOccurrence.latitude || -8.8105;
-    const targetLon = state.assignedOccurrence.longitude || 13.2750;
+    const targetLat = state.assignedOccurrence.latitude || -8.9650;
+    const targetLon = state.assignedOccurrence.longitude || 13.3850;
 
     try {
       const res = await api.simulateAmbulanceStep(state.ambulance.id, {
@@ -256,7 +256,7 @@ export const mountEmergencyTeamDashboard = (container, { user }) => {
               ambulanceCoords: { lat: amb.latitude_atual, lon: amb.longitude_atual },
               ambulanceLabel: amb.codigo_identificacao,
               roadAccessStatus: occ.classificacao_acesso_local,
-              rendezvousCoords: occ.ponto_encontro_coordenadas ? { lat: -8.8140, lon: 13.2715 } : null,
+              rendezvousCoords: occ.ponto_encontro_coordenadas ? { lat: -8.9715, lon: 13.3900 } : null,
             })}
           </div>
         </div>

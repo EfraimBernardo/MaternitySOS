@@ -1,127 +1,223 @@
 /**
  * ============================================================================
- * SERVIÇO DE REGRAS DE NEGÓCIO DE OCORRÊNCIAS (occurrenceService.js)
+ * SERVIÇO DE REGRAS DE NEGÓCIO CLÍNICO E OPERACIONAL (occurrenceService.js)
  * ============================================================================
- * Reúne as regras clínicas e operacionais centrais do MATERNITY SOS:
- * 1. Protocolo automático de sugestão de prioridade obstétrica (L1 / L2 / L3).
- * 2. Cruzamento do bairro/município em Luanda com zonas de difícil acesso.
- * 3. Filtro de privacidade para esconder dados clínicos confidenciais ao perfil 'cidadao'.
- * 4. Geração de códigos de protocolo únicos (ex: MS-2026-0001).
+ * Reúne as regras centrais do MATERNITY SOS (Caso: Clínica Sagrada Esperança):
+ * 1. Triagem Obstétrica por 5 Cores (Vermelho, Laranja, Amarelo, Verde, Azul)
+ *    baseada no Protocolo de Manchester adaptado à Obstetrícia (TCC Secção 1.3.2).
+ * 2. Identificação automática do Tipo de Urgência Obstétrica (TCC Secção 1.2.3).
+ * 3. Alertas automáticos multi-equipa (Obstetrícia, Anestesia, Pediatria).
+ * 4. Verificação de acessibilidade viária no Município de Viana / Zango / Luanda.
+ * 5. Filtro de privacidade clínica e geração de protocolo CSE-YYYY-XXXX.
  * ============================================================================
  */
 
-// Ligação à base de dados PostgreSQL
 const db = require('../db');
-// Importações disponíveis caso o serviço evolua para emitir logs ou eventos diretamente
-const { logAudit } = require('./auditService');
-const { emitToAll, emitToCentral, emitToOccurrence, emitToRole, emitToUser } = require('../realtime/socketHandler');
 
-// Avalia os sinais de alerta e a descrição para sugerir uma classificação de prioridade (Triagem Etapa 3)
+// Classifica preliminarmente a prioridade nas 5 cores oficiais da triagem obstétrica
 const evaluateObstetricPriority = (sinaisAlerta = [], descricao = '') => {
-  // Junta todos os sinais selecionados + texto livre numa única string em minúsculas para facilitar a pesquisa
   const text = `${sinaisAlerta.join(' ')} ${descricao}`.toLowerCase();
 
-  // Palavras-chave de Nível 1 (Vermelho - Crítico): risco imediato de vida para a mãe ou bebé
-  const l1Keywords = [
-    'hemorragia', 'sangramento abundante', 'convuls', 'eclâmpsia', 'inconsciente',
-    'desmaio', 'expulsão', 'saída do feto', 'cabeça a sair', 'prolapso de cordão',
-    'falta de ar severa', 'dor súbita intensa', 'pressão muito alta', 'visão turva'
+  // 1. VERMELHO - EMERGENTE (Atendimento imediato, risco de vida)
+  const redKeywords = [
+    'hemorragia', 'sangramento abundante', 'sangramento ativo', 'sangue',
+    'convuls', 'eclâmpsia', 'inconsciente', 'desmaio', 'expulsão',
+    'cabeça a sair', 'prolapso de cordão', 'falta de ar severa',
+    'pressão muito alta', 'pressão arterial muito alta', 'visão turva',
+    'escotomas', 'dor epigástrica', 'choque', 'sofrimento fetal'
   ];
 
-  // Palavras-chave de Nível 2 (Amarelo - Urgente): requer avaliação rápida mas sem colapso imediato
-  const l2Keywords = [
-    'perda de líquido', 'bolsa rota', 'líquido amniótico', 'contrações regulares',
-    'febre', 'dor moderada', 'queda', 'trauma', 'dor de cabeça moderada', 'vómitos incoercíveis'
+  // 2. LARANJA - MUITO URGENTE (Atendimento em até 10 minutos)
+  const orangeKeywords = [
+    'bolsa rota', 'perda de líquido', 'líquido amniótico', 'prematur',
+    '32 semanas', 'contrações regulares', 'contrações vigorosas',
+    'dor abdominal intensa', 'placenta prévia', 'rotura'
   ];
 
-  // Verifica primeiro se alguma palavra crítica (L1) aparece no texto
-  const hasL1 = l1Keywords.some((k) => text.includes(k));
-  if (hasL1) {
+  // 3. AMARELO - URGENTE (Atendimento em até 60 minutos)
+  const yellowKeywords = [
+    'febre', 'infecção', 'dor moderada', 'dor pélvica', 'queda',
+    'trauma', 'dor de cabeça', 'vómitos', 'tontura'
+  ];
+
+  // 4. VERDE - POUCO URGENTE (Atendimento em até 120 minutos)
+  const greenKeywords = [
+    'contrações ligeiras', 'contrações irregulares', 'desconforto lombar',
+    'dor ligeira', 'fase latente', 'cólica leve'
+  ];
+
+  if (redKeywords.some((k) => text.includes(k))) {
     return {
       prioridadeSugerida: 'Nível 1 - Vermelho',
-      justificativa: 'Sinais sugestivos de emergência obstétrica crítica com risco materno-fetal imediato.',
+      tempoAlvo: 'Atendimento imediato (0 min)',
+      justificativa: 'VERMELHO (Emergente): Sinais sugestivos de risco imediato de vida materno-fetal. Alerta automático para Obstetrícia, Anestesia e Pediatria.',
     };
   }
 
-  // Se não for L1, verifica se aparece alguma palavra urgente (L2)
-  const hasL2 = l2Keywords.some((k) => text.includes(k));
-  if (hasL2) {
+  if (orangeKeywords.some((k) => text.includes(k))) {
     return {
-      prioridadeSugerida: 'Nível 2 - Amarelo',
-      justificativa: 'Sinais de alerta obstétrico urgente que requerem avaliação e resposta prioritária.',
+      prioridadeSugerida: 'Nível 2 - Laranja',
+      tempoAlvo: 'Até 10 minutos',
+      justificativa: 'LARANJA (Muito Urgente): Quadro obstétrico agudo que exige avaliação médica e obstétrica em até 10 minutos.',
     };
   }
 
-  // Caso contrário, sugere Nível 3 (Verde - Não Crítico / Estável)
+  if (yellowKeywords.some((k) => text.includes(k))) {
+    return {
+      prioridadeSugerida: 'Nível 3 - Amarelo',
+      tempoAlvo: 'Até 60 minutos',
+      justificativa: 'AMARELO (Urgente): Sinais de alerta obstétrico moderado que requerem observação, exames laboratoriais e acompanhamento em até 60 minutos.',
+    };
+  }
+
+  if (greenKeywords.some((k) => text.includes(k))) {
+    return {
+      prioridadeSugerida: 'Nível 4 - Verde',
+      tempoAlvo: 'Até 120 minutos',
+      justificativa: 'VERDE (Pouco Urgente): Situação obstétrica de baixa gravidade sem risco agudo imediato (atendimento em até 120 minutos).',
+    };
+  }
+
   return {
-    prioridadeSugerida: 'Nível 3 - Verde',
-    justificativa: 'Situação obstétrica estável sem sinais de complicação aguda iminente.',
+    prioridadeSugerida: 'Nível 5 - Azul',
+    tempoAlvo: 'Atendimento programado',
+    justificativa: 'AZUL (Não Urgente): Avaliação de rotina, orientação pré-natal ou atendimento programado na Clínica Sagrada Esperança.',
   };
 };
 
-// Consulta na tabela 'zonas_vulneraveis' se o bairro/município indicado tem vias degradadas ou bloqueios ativos
-const checkZoneAccessibility = async (bairro, municipio) => {
-  // Procura primeiro correspondência pelo nome do bairro/zona ou pelo município, ordenando pela correspondência mais exata
+// Identifica o tipo principal de urgência obstétrica conforme o TCC (Secção 1.2.3)
+const detectObstetricUrgencyType = (sinaisAlerta = [], descricao = '') => {
+  const text = `${sinaisAlerta.join(' ')} ${descricao}`.toLowerCase();
+  if (text.includes('hemorragia') || text.includes('sangramento') || text.includes('sangue')) {
+    return 'Hemorragia obstétrica';
+  }
+  if (text.includes('eclâmpsia') || text.includes('pressão') || text.includes('escotoma') || text.includes('visão turva') || text.includes('cefaleia')) {
+    return 'Pré-eclâmpsia e eclâmpsia';
+  }
+  if (text.includes('bolsa rota') || text.includes('líquido amniótico') || text.includes('ruptura') || text.includes('rotura')) {
+    return 'Ruptura prematura de membranas';
+  }
+  if (text.includes('prematur') || text.includes('32 semanas') || text.includes('33 semanas') || text.includes('34 semanas')) {
+    return 'Trabalho de parto prematuro';
+  }
+  if (text.includes('sofrimento fetal') || text.includes('bcf') || text.includes('não mexe') || text.includes('movimentos fetais')) {
+    return 'Sofrimento fetal';
+  }
+  if (text.includes('febre') || text.includes('infecção') || text.includes('calafrios')) {
+    return 'Infecção grave na gravidez';
+  }
+  return 'Trabalho de parto activo / Avaliação';
+};
+
+// Define quais equipas hospitalares da Clínica Sagrada Esperança devem receber alerta automático
+const determineAlertedTeams = (prioridade) => {
+  if (prioridade === 'Nível 1 - Vermelho') {
+    return ['Obstetrícia', 'Anestesia / Bloco Operatório', 'Pediatria / Neonatologia', 'Laboratório', 'Farmácia'];
+  }
+  if (prioridade === 'Nível 2 - Laranja') {
+    return ['Obstetrícia', 'Pediatria / Neonatologia', 'Laboratório'];
+  }
+  if (prioridade === 'Nível 3 - Amarelo') {
+    return ['Obstetrícia', 'Laboratório'];
+  }
+  return ['Triagem Obstétrica'];
+};
+
+// Avalia se os sinais vitais registados ultrapassam limiares críticos obstétricos
+const evaluateVitalSignsAlert = (vitals = {}) => {
+  const reasons = [];
+  const sys = Number(vitals.pressao_sistolica);
+  const dia = Number(vitals.pressao_diastolica);
+  const fc = Number(vitals.frequencia_cardiaca);
+  const temp = Number(vitals.temperatura);
+  const spo2 = Number(vitals.saturacao_spo2);
+  const bcf = Number(vitals.batimentos_fetais_bcf);
+
+  if (sys >= 140 || dia >= 90) {
+    reasons.push(`Hipertensão arterial (${sys}/${dia} mmHg) — risco de pré-eclâmpsia/eclâmpsia`);
+  } else if (sys > 0 && sys <= 90) {
+    reasons.push(`Hipotensão severa (PAS ${sys} mmHg) — risco de choque hipovolémico`);
+  }
+  if (fc >= 110 || (fc > 0 && fc < 50)) {
+    reasons.push(`Frequência cardíaca materna alterada (${fc} bpm)`);
+  }
+  if (temp >= 38.0) {
+    reasons.push(`Febre materna (${temp} °C) — rastrear infecção obstétrica`);
+  }
+  if (spo2 > 0 && spo2 < 94) {
+    reasons.push(`Dessaturação de oxigénio (SpO2 ${spo2}%)`);
+  }
+  if (bcf > 0 && (bcf < 110 || bcf > 160)) {
+    reasons.push(`Alteração dos batimentos cardíacos fetais (BCF ${bcf} bpm) — suspeita de sofrimento fetal`);
+  }
+
+  return {
+    alertaCritico: reasons.length > 0,
+    motivoAlerta: reasons.length > 0 ? reasons.join(' | ') : null,
+  };
+};
+
+// Consulta na tabela 'zonas_vulneraveis' se o bairro/município em Viana/Luanda tem acesso condicionado ou impossível
+const checkZoneAccessibility = async (bairro, municipio = 'Viana') => {
+  const safeBairro = (bairro || '').trim();
   const result = await db.query(
-    `SELECT id, nome_zona, municipio, classificacao_acesso, descricao_condicoes,
+    `SELECT id, nome_zona, municipio, classificacao_acesso, latitude, longitude, descricao_condicoes,
             ponto_encontro_alternativo, latitude_ponto_encontro, longitude_ponto_encontro, bloqueio_ativo
      FROM zonas_vulneraveis
-     WHERE LOWER(municipio) = LOWER($1) OR LOWER(nome_zona) LIKE LOWER($2)
+     WHERE LOWER(nome_zona) LIKE LOWER($2) OR LOWER(municipio) = LOWER($1)
      ORDER BY CASE WHEN LOWER(nome_zona) LIKE LOWER($2) THEN 1 ELSE 2 END
      LIMIT 1`,
-    [municipio || 'Luanda', `%${bairro}%`]
+    [municipio || 'Viana', `%${safeBairro}%`]
   );
 
-  // Se encontrou alguma zona cadastrada com restrição ou alerta, devolve os seus dados (incluindo ponto de encontro alternativo)
   if (result.rows.length > 0) {
     return result.rows[0];
   }
 
-  // Se o bairro não estiver listado nas zonas vulneráveis, assume acesso viário normal
   return {
     id: null,
     classificacao_acesso: 'Acesso normal',
-    descricao_condicoes: 'Acesso viário padrão sem bloqueios cadastrados.',
+    descricao_condicoes: 'Acesso viário regular à Clínica Sagrada Esperança (Zango 2, Viana).',
     ponto_encontro_alternativo: null,
     bloqueio_ativo: false,
   };
 };
 
-// Aplica regras de privacidade aos dados da ocorrência consoante o perfil de quem está a consultar
+// Aplica regras de privacidade aos dados clínicos (oculta histórico confidencial ao perfil 'cidadao')
 const applyPrivacyFilter = (occurrence, userRole) => {
-  // Se o objeto for nulo, devolve nulo
   if (!occurrence) return null;
-  // Cria uma cópia rasa do objeto para não alterar o registo original por acidente
   const filtered = { ...occurrence };
 
-  // Regra estrita de privacidade: um cidadão/acompanhante que pediu ajuda NÃO pode ver o histórico clínico pré-natal da grávida
   if (userRole === 'cidadao') {
     delete filtered.condicoes_clinicas;
     delete filtered.observacoes_prenatal;
     delete filtered.grupo_sanguineo;
-    // Substitui por um aviso informativo explicando o motivo da restrição
-    filtered.clinica_restrita = 'Informações clínicas detalhadas reservadas a profissionais de saúde e equipa de socorro (Lei de Proteção de Dados de Saúde).';
+    delete filtered.alergias;
+    filtered.clinica_restrita = 'Dados clínicos confidenciais (alergias, grupo sanguíneo e histórico pré-natal) reservados à equipa médica da Clínica Sagrada Esperança.';
   }
 
-  // Devolve a ocorrência já filtrada
   return filtered;
 };
 
-// Gera um código de protocolo legível e sequencial para cada emergência (ex: MS-2026-0014)
+// Gera código de protocolo único e sequencial para a Clínica Sagrada Esperança (ex: CSE-2026-0094)
 const generateProtocolCode = async () => {
-  // Conta quantas ocorrências já existem na base de dados
-  const countResult = await db.query('SELECT COUNT(*) FROM ocorrencias');
-  // Soma 1 para obter o próximo número sequencial
-  const count = parseInt(countResult.rows[0].count, 10) + 1;
-  // Obtém o ano atual com 4 dígitos (ex: 2026)
   const year = new Date().getFullYear();
-  // Formata o número com zeros à esquerda até ter 4 dígitos (ex: 5 -> "0005")
-  return `MS-${year}-${String(count).padStart(4, '0')}`;
+  const prefix = `CSE-${year}-`;
+  const res = await db.query(
+    `SELECT COALESCE(MAX(CAST(SUBSTRING(protocolo_codigo FROM '([0-9]+)$') AS INT)), 90) AS max_num
+     FROM ocorrencias
+     WHERE protocolo_codigo LIKE $1`,
+    [`${prefix}%`]
+  );
+  const nextNum = parseInt(res.rows[0].max_num, 10) + 1;
+  return `${prefix}${String(nextNum).padStart(4, '0')}`;
 };
 
-// Exporta todas as funções de negócio deste serviço
 module.exports = {
   evaluateObstetricPriority,
+  detectObstetricUrgencyType,
+  determineAlertedTeams,
+  evaluateVitalSignsAlert,
   checkZoneAccessibility,
   applyPrivacyFilter,
   generateProtocolCode,

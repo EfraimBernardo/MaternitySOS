@@ -96,12 +96,11 @@ export const mountSupervisorDashboard = (container) => {
     const selStart = document.activeElement?.selectionStart ?? null;
     const selEnd = document.activeElement?.selectionEnd ?? null;
 
-    // Indicadores calculados em memória a partir das ocorrências carregadas
     const activeL1 = state.occurrences.filter(
-      (o) => o.prioridade === 'Nível 1 - Vermelho' && o.estado_ocorrencia !== 'Concluída' && o.estado_ocorrencia !== 'Cancelada'
+      (o) => (o.prioridade === 'Nível 1 - Vermelho' || o.prioridade === 'Nível 2 - Laranja') && o.estado_ocorrencia !== 'Concluída' && o.estado_ocorrencia !== 'Alta Clínica' && o.estado_ocorrencia !== 'Cancelada'
     );
     const unassigned = state.occurrences.filter(
-      (o) => !o.ambulancia_id && o.estado_ocorrencia !== 'Concluída' && o.estado_ocorrencia !== 'Cancelada'
+      (o) => !o.ambulancia_id && o.estado_ocorrencia !== 'Concluída' && o.estado_ocorrencia !== 'Alta Clínica' && o.estado_ocorrencia !== 'Em Atendimento / Internada' && o.estado_ocorrencia !== 'Cancelada'
     );
     const difficultAccessCases = state.occurrences.filter(
       (o) => o.classificacao_acesso_local === 'Acesso impossível para ambulância convencional'
@@ -185,9 +184,9 @@ export const mountSupervisorDashboard = (container) => {
       <div style="max-width: 1600px; margin: 0 auto; padding: 24px 28px;">
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 18px 24px; margin-bottom: 24px; gap: 14px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
           <div>
-            <span style="font-size: 11px; color: #D97706; font-weight: 800; letter-spacing: 0.04em;">SALA DE SITUAÇÃO E SUPERVISÃO REGULATÓRIA</span>
-            <h2 style="font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 2px;">Dr. Rui Kapapelo — Supervisor Chefe de Turno</h2>
-            <p style="font-size: 13px; color: #64748B; margin-top: 2px;">Monitoramento de sobrecarga, tempos de resposta, vias degradadas em Luanda e auditoria de chamados</p>
+            <span style="font-size: 11px; color: #D97706; font-weight: 800; letter-spacing: 0.04em;">SUPERVISÃO OBSTÉTRICA &amp; ALERTAS AUTOMÁTICOS — CLÍNICA SAGRADA ESPERANÇA</span>
+            <h2 style="font-size: 20px; font-weight: 800; color: #0F172A; margin-top: 2px;">Dr. Rui Kapapelo — Obstetra Chefe &amp; Regulação (Zango 2)</h2>
+            <p style="font-size: 13px; color: #64748B; margin-top: 2px;">Supervisão de casos Vermelho/Laranja, alertas multi-equipa, vias de Viana/Zango e escalas do Call Center</p>
           </div>
           <div style="display: flex; gap: 10px;">
             <button type="button" id="sup-sync-btn" style="padding: 9px 16px; border-radius: 8px; background-color: #F0F9FF; color: #0284C7; font-size: 13px; font-weight: 700; border: 1px solid #BAE6FD; cursor: pointer;">↻ Sincronizar Indicadores</button>
@@ -196,9 +195,9 @@ export const mountSupervisorDashboard = (container) => {
 
         <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 16px; margin-bottom: 24px;">
           <div style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
-            <div style="font-size: 12px; color: #64748B; font-weight: 700;">EMERGÊNCIAS CRÍTICAS (L1)</div>
+            <div style="font-size: 12px; color: #64748B; font-weight: 700;">VERMELHO / LARANJA ATIVOS</div>
             <div class="tabular-nums" style="font-size: 28px; font-weight: 800; color: #DC2626; margin-top: 4px;">${activeL1.length}</div>
-            <div style="font-size: 12px; color: #64748B; margin-top: 2px;">Prioridade máxima ativa</div>
+            <div style="font-size: 12px; color: #64748B; margin-top: 2px;">Atendimento imediato / 10 min</div>
           </div>
 
           <div style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 16px 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
@@ -231,7 +230,7 @@ export const mountSupervisorDashboard = (container) => {
         <div style="display: grid; grid-template-columns: minmax(420px, 1.25fr) minmax(360px, 1fr); gap: 22px; margin-bottom: 26px;">
           <div style="background-color: #FFFFFF; border: 1px solid #E2E8F0; border-radius: 12px; padding: 20px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 8px;">
-              <h3 style="font-size: 15px; font-weight: 800; color: #0F172A;">Mapa de Cobertura e Acessibilidade Viária em Luanda</h3>
+              <h3 style="font-size: 15px; font-weight: 800; color: #0F172A;">Mapa de Cobertura — Viana / Zango 2 (Clínica Sagrada Esperança)</h3>
               <span style="font-size: 12.5px; color: #64748B;">Maternidades: ${state.maternities.length} | Ambulâncias: ${state.ambulances.length}</span>
             </div>
 

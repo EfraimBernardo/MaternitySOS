@@ -32,12 +32,12 @@ export const renderNotificationBanner = () => {
       (alert) => `
       <div style="background-color: var(--bg-surface); border: 1px solid var(--tint-red-border-soft); border-left: 5px solid #DC2626; border-radius: 10px; padding: 14px 18px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.08), 0 4px 6px -4px rgba(0, 0, 0, 0.04);">
         <div style="display: flex; justify-content: space-between; align-items: flex-start;">
-          <span style="font-size: 11.5px; font-weight: 800; color: var(--tint-red-strong); letter-spacing: 0.04em; text-transform: uppercase;">ALERTA OPERACIONAL DE REGULAÇÃO</span>
+          <span style="font-size: 11.5px; font-weight: 800; color: var(--tint-red-strong); letter-spacing: 0.04em; text-transform: uppercase;">${escapeHtml(alert.tipo === 'SINAIS_VITAIS_CRITICOS' || alert.tipo === 'TRIAGEM_CRITICA' || alert.tipo === 'ALERTA_CLINICO_CRITICO' || alert.tipo === 'AVISO_PREVIO_CRITICO' ? 'ALERTA CLÍNICO AUTOMÁTICO — CLÍNICA SAGRADA ESPERANÇA' : 'ALERTA OPERACIONAL DE REGULAÇÃO')}</span>
           <button type="button" class="dismiss-alert-btn" data-alert-id="${escapeHtml(alert.id)}" style="color: var(--text-faint); font-size: 15px; line-height: 1; padding: 2px 6px;">✕</button>
         </div>
-        <p style="font-size: 13.5px; color: var(--text-main); margin-top: 6px; font-weight: 600; line-height: 1.45;">${escapeHtml(alert.message)}</p>
+        <p style="font-size: 13.5px; color: var(--text-main); margin-top: 6px; font-weight: 600; line-height: 1.45;">${escapeHtml(alert.motivo || alert.message || 'Novo alerta registado.')}</p>
         <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 11px; color: var(--text-dim);">
-          <span>Protocolo: ${escapeHtml(alert.protocolo || 'N/A')}</span>
+          <span>Protocolo: ${escapeHtml(alert.protocolo_codigo || alert.protocolo || 'N/A')}</span>
           <span>${escapeHtml(formatTimePt(alert.timestamp))}</span>
         </div>
       </div>

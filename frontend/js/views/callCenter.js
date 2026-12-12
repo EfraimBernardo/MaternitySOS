@@ -41,9 +41,11 @@ export const mountCallCenterDashboard = (container, { user }) => {
     loading: true,
     shiftStatus: 'Disponível',
     triagePriority: 'Nível 1 - Vermelho',
+    triageUrgencyType: 'Hemorragia obstétrica',
+    triageGuidance: '',
     triageJustification: '',
     selectedAmbulanceId: '',
-    selectedMaternityId: '',
+    selectedMaternityId: '1',
     suspiciousReason: '',
     actionLoading: false,
   };
@@ -63,12 +65,12 @@ export const mountCallCenterDashboard = (container, { user }) => {
 
       if (ocRes.success) {
         state.occurrences = ocRes.ocorrencias || [];
-        // Se nenhuma ocorrência estava selecionada, seleciona automaticamente a primeira (mais urgente)
         if (!state.selectedOccurrence && state.occurrences.length > 0) {
           state.selectedOccurrence = state.occurrences[0];
           state.triagePriority = state.selectedOccurrence.prioridade || 'Nível 1 - Vermelho';
+          state.triageUrgencyType = state.selectedOccurrence.tipo_urgencia_obstetrica || 'Hemorragia obstétrica';
+          state.triageGuidance = state.selectedOccurrence.orientacao_call_center || '';
         } else if (state.selectedOccurrence) {
-          // Mantém a ocorrência selecionada atualizada com os dados recém-chegados do servidor
           const updatedSelected = state.occurrences.find((o) => o.id === state.selectedOccurrence.id);
           if (updatedSelected) state.selectedOccurrence = updatedSelected;
         }
@@ -91,6 +93,8 @@ export const mountCallCenterDashboard = (container, { user }) => {
       if (res.success) {
         state.selectedOccurrence = res.ocorrencia;
         state.triagePriority = res.ocorrencia.prioridade || 'Nível 1 - Vermelho';
+        state.triageUrgencyType = res.ocorrencia.tipo_urgencia_obstetrica || 'Hemorragia obstétrica';
+        state.triageGuidance = res.ocorrencia.orientacao_call_center || '';
       }
     } catch (_) {
       state.selectedOccurrence = oc;
@@ -98,7 +102,7 @@ export const mountCallCenterDashboard = (container, { user }) => {
     render();
   };
 
-  // Etapa 3: Envia a confirmação de prioridade e justificativa clínica para o backend
+  // Etapa 3: Triagem por 5 Cores + Tipo de Urgência + Orientação do Call Center
   const handleValidateTriage = async () => {
     if (!state.selectedOccurrence) return;
     state.actionLoading = true;
@@ -106,7 +110,9 @@ export const mountCallCenterDashboard = (container, { user }) => {
     try {
       await api.validateTriage(state.selectedOccurrence.id, {
         prioridade: state.triagePriority,
-        justificativa: state.triageJustification || 'Triagem protocolada pelo operador da Central 114',
+        tipo_urgencia_obstetrica: state.triageUrgencyType,
+        orientacao_call_center: state.triageGuidance,
+        justificativa_prioridade: state.triageJustification || `Triagem 5 Cores (${state.triagePriority}) validada pelo Call Center da Clínica Sagrada Esperança.`,
       });
       state.triageJustification = '';
       await loadAllData();
@@ -162,7 +168,7 @@ export const mountCallCenterDashboard = (container, { user }) => {
     render();
     try {
       await api.flagSuspicious(state.selectedOccurrence.id, {
-        motivo: state.suspiciousReason,
+        motivo_suspeita: state.suspiciousReason,
       });
       state.suspiciousReason = '';
       await loadAllData();
@@ -240,43 +246,57 @@ export const mountCallCenterDashboard = (container, { user }) => {
 
         <div style="background-color: var(--bg-subtle); padding: 16px; border-radius: 10px; border: 1px solid var(--border-subtle);">
           <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; flex-wrap: wrap; gap: 8px;">
-            <span style="font-size: 12.5px; font-weight: 700; color: var(--primary);">Localização e Condições da Via (Luanda):</span>
+            <span style="font-size: 12.5px; font-weight: 700; color: var(--primary);">Localização e Acessibilidade (Viana / Zango):</span>
             ${renderRoadAccessibilityBadge(sel.classificacao_acesso_local, sel.ponto_encontro_coordenadas)}
           </div>
-          <div style="font-size: 13px; color: var(--text-body);">Bairro: <strong>${escapeHtml(sel.bairro)}</strong> | Rua: ${escapeHtml(sel.rua || 'Não indicada')}</div>
+          <div style="font-size: 13px; color: var(--text-body);">Bairro/Zona: <strong>${escapeHtml(sel.bairro)}</strong> (${escapeHtml(sel.municipio || 'Viana')}) | Rua: ${escapeHtml(sel.rua || 'Não indicada')}</div>
           <div style="font-size: 13px; color: var(--text-body); margin-top: 3px;">Ponto de Referência: <strong>${escapeHtml(sel.ponto_referencia)}</strong></div>
+          ${
+            sel.equipas_alertadas && sel.equipas_alertadas.length > 0
+              ? `<div style="margin-top: 8px; font-size: 12px; color: var(--tint-red-strong); font-weight: 700;">🔔 Equipas Alertadas: ${escapeHtml(sel.equipas_alertadas.join(' • '))}</div>`
+              : ''
+          }
         </div>
 
-        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px;">
           <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 14px;">
-            <div style="font-size: 13px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">1. Triagem Clínica</div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">1. Triagem Obstétrica por 5 Cores (TCC)</div>
             <select id="cc-triage-select" style="width: 100%; margin-bottom: 8px; font-size: 13px; padding: 8px 10px;">
-              <option value="Nível 1 - Vermelho" ${state.triagePriority === 'Nível 1 - Vermelho' ? 'selected' : ''}>Nível 1 — Vermelho (Crítico / Imediato)</option>
-              <option value="Nível 2 - Amarelo" ${state.triagePriority === 'Nível 2 - Amarelo' ? 'selected' : ''}>Nível 2 — Amarelo (Urgente)</option>
-              <option value="Nível 3 - Verde" ${state.triagePriority === 'Nível 3 - Verde' ? 'selected' : ''}>Nível 3 — Verde (Não Crítico)</option>
+              <option value="Nível 1 - Vermelho" ${state.triagePriority === 'Nível 1 - Vermelho' ? 'selected' : ''}>🔴 Vermelho — Emergente (Imediato)</option>
+              <option value="Nível 2 - Laranja" ${state.triagePriority === 'Nível 2 - Laranja' ? 'selected' : ''}>🟠 Laranja — Muito Urgente (até 10 min)</option>
+              <option value="Nível 3 - Amarelo" ${state.triagePriority === 'Nível 3 - Amarelo' ? 'selected' : ''}>🟡 Amarelo — Urgente (até 60 min)</option>
+              <option value="Nível 4 - Verde" ${state.triagePriority === 'Nível 4 - Verde' ? 'selected' : ''}>🟢 Verde — Pouco Urgente (até 120 min)</option>
+              <option value="Nível 5 - Azul" ${state.triagePriority === 'Nível 5 - Azul' ? 'selected' : ''}>🔵 Azul — Não Urgente (Programado)</option>
             </select>
-            <input type="text" id="cc-triage-just" placeholder="Justificativa clínica do operador..." value="${escapeHtml(state.triageJustification)}" style="width: 100%; margin-bottom: 8px; font-size: 12.5px; padding: 8px 10px;" />
-            <button type="button" id="cc-triage-btn" ${state.actionLoading ? 'disabled' : ''} style="width: 100%; background-color: #0284C7; color: #FFFFFF; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 700;">Confirmar Triagem</button>
+            <select id="cc-urgency-type-select" style="width: 100%; margin-bottom: 8px; font-size: 12.5px; padding: 7px 10px;">
+              <option value="Hemorragia obstétrica" ${state.triageUrgencyType === 'Hemorragia obstétrica' ? 'selected' : ''}>Tipo: Hemorragia obstétrica</option>
+              <option value="Pré-eclâmpsia e eclâmpsia" ${state.triageUrgencyType === 'Pré-eclâmpsia e eclâmpsia' ? 'selected' : ''}>Tipo: Pré-eclâmpsia e eclâmpsia</option>
+              <option value="Ruptura prematura de membranas" ${state.triageUrgencyType === 'Ruptura prematura de membranas' ? 'selected' : ''}>Tipo: Ruptura prematura de membranas</option>
+              <option value="Trabalho de parto prematuro" ${state.triageUrgencyType === 'Trabalho de parto prematuro' ? 'selected' : ''}>Tipo: Trabalho de parto prematuro</option>
+              <option value="Sofrimento fetal" ${state.triageUrgencyType === 'Sofrimento fetal' ? 'selected' : ''}>Tipo: Sofrimento fetal</option>
+              <option value="Infecção grave na gravidez" ${state.triageUrgencyType === 'Infecção grave na gravidez' ? 'selected' : ''}>Tipo: Infecção grave na gravidez</option>
+              <option value="Trabalho de parto activo / Avaliação" ${state.triageUrgencyType === 'Trabalho de parto activo / Avaliação' ? 'selected' : ''}>Tipo: Trabalho de parto activo / Avaliação</option>
+            </select>
+            <input type="text" id="cc-triage-guidance" placeholder="Orientação à gestante até chegar à clínica..." value="${escapeHtml(state.triageGuidance)}" style="width: 100%; margin-bottom: 8px; font-size: 12.5px; padding: 8px 10px;" />
+            <input type="text" id="cc-triage-just" placeholder="Justificativa clínica da triagem..." value="${escapeHtml(state.triageJustification)}" style="width: 100%; margin-bottom: 8px; font-size: 12.5px; padding: 8px 10px;" />
+            <button type="button" id="cc-triage-btn" ${state.actionLoading ? 'disabled' : ''} style="width: 100%; background-color: #0284C7; color: #FFFFFF; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 700;">Confirmar Triagem &amp; Alertar Equipas</button>
           </div>
 
           <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 14px;">
-            <div style="font-size: 13px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">2. Despacho de Viatura</div>
+            <div style="font-size: 13px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">2. Despacho de Viatura da Clínica</div>
             <select id="cc-amb-select" style="width: 100%; margin-bottom: 8px; font-size: 13px; padding: 8px 10px;">
-              <option value="">Selecione a ambulância...</option>
+              <option value="">Selecione a viatura...</option>
               ${ambulanceOptionsHtml}
             </select>
             <button type="button" id="cc-dispatch-btn" ${state.actionLoading || !state.selectedAmbulanceId ? 'disabled' : ''} style="width: 100%; background-color: #DC2626; color: #FFFFFF; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 700;">Despachar Viatura</button>
-          </div>
-        </div>
-
-        <div style="background-color: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 8px; padding: 14px;">
-          <div style="font-size: 13px; font-weight: 700; color: var(--text-main); margin-bottom: 8px;">3. Encaminhamento Hospitalar e Notificação Prévia</div>
-          <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-            <select id="cc-mat-select" style="flex: 1; min-width: 240px; font-size: 13px; padding: 8px 10px;">
-              <option value="">Selecione a maternidade...</option>
-              ${maternityOptionsHtml}
-            </select>
-            <button type="button" id="cc-refer-btn" ${state.actionLoading || !state.selectedMaternityId ? 'disabled' : ''} style="background-color: #059669; color: #FFFFFF; padding: 8px 18px; border-radius: 6px; font-size: 13px; font-weight: 700;">Avisar Maternidade</button>
+            <div style="margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--border-subtle);">
+              <div style="font-size: 12.5px; font-weight: 700; color: var(--text-main); margin-bottom: 6px;">3. Aviso Prévio à Clínica / Urgência</div>
+              <select id="cc-mat-select" style="width: 100%; margin-bottom: 8px; font-size: 12.5px; padding: 8px 10px;">
+                <option value="">Selecione a unidade...</option>
+                ${maternityOptionsHtml}
+              </select>
+              <button type="button" id="cc-refer-btn" ${state.actionLoading || !state.selectedMaternityId ? 'disabled' : ''} style="width: 100%; background-color: #059669; color: #FFFFFF; padding: 8px 14px; border-radius: 6px; font-size: 13px; font-weight: 700;">Enviar Aviso Prévio à Equipa</button>
+            </div>
           </div>
         </div>
 
@@ -361,8 +381,8 @@ export const mountCallCenterDashboard = (container, { user }) => {
         <div style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; background-color: var(--bg-surface); border: 1px solid var(--border-subtle); border-radius: 12px; padding: 16px 24px; margin-bottom: 24px; gap: 16px; box-shadow: var(--shadow-xs);">
           <div style="display: flex; align-items: center; gap: 16px; flex-wrap: wrap;">
             <div>
-              <span style="font-size: 11px; color: var(--primary); font-weight: 800; letter-spacing: 0.04em;">CENTRAL 114 DE ATENDIMENTO E REGULAÇÃO</span>
-              <h2 style="font-size: 20px; font-weight: 800; color: var(--text-main); margin-top: 2px;">Posto de Atendimento: ${escapeHtml(user.nome)}</h2>
+              <span style="font-size: 11px; color: var(--primary); font-weight: 800; letter-spacing: 0.04em;">CALL CENTER INTEGRADO — CLÍNICA SAGRADA ESPERANÇA (ZANGO 2)</span>
+              <h2 style="font-size: 20px; font-weight: 800; color: var(--text-main); margin-top: 2px;">Operador / Triagem: ${escapeHtml(user.nome)}</h2>
             </div>
             <div style="display: flex; align-items: center; gap: 8px; margin-left: 8px; flex-wrap: wrap;">
               <span style="font-size: 12.5px; color: var(--text-dim); font-weight: 600;">Estado:</span>
@@ -443,6 +463,12 @@ export const mountCallCenterDashboard = (container, { user }) => {
     // Controlos de Triagem (Etapa 3)
     container.querySelector('#cc-triage-select')?.addEventListener('change', (e) => {
       state.triagePriority = e.target.value;
+    });
+    container.querySelector('#cc-urgency-type-select')?.addEventListener('change', (e) => {
+      state.triageUrgencyType = e.target.value;
+    });
+    container.querySelector('#cc-triage-guidance')?.addEventListener('input', (e) => {
+      state.triageGuidance = e.target.value;
     });
     container.querySelector('#cc-triage-just')?.addEventListener('input', (e) => {
       state.triageJustification = e.target.value;

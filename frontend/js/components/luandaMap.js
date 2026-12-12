@@ -29,11 +29,11 @@ export const renderLuandaMap = ({
   ambulances = [],
   maternities = [],
 } = {}) => {
-  // Caixa geográfica (bounding box) aproximada da Província de Luanda para mapear GPS -> SVG
-  const minLat = -8.96; // Limite sul (Viana / Kilamba)
-  const maxLat = -8.74; // Limite norte (Cacuaco)
-  const minLon = 13.18; // Limite oeste (Oceano Atlântico)
-  const maxLon = 13.40; // Limite leste (Viana / Cacuaco interior)
+  // Caixa geográfica cobrindo Viana / Zango 0-5 / Calumbo e ligação a Luanda
+  const minLat = -9.02; // Sul (Calumbo / Zango 5)
+  const maxLat = -8.81; // Norte (Luanda / Maianga)
+  const minLon = 13.22; // Oeste
+  const maxLon = 13.43; // Leste (Zango / Calumbo)
 
   // Converte longitude GPS em coordenada horizontal X (0 a 100 dentro do viewBox do SVG)
   const toSvgX = (lon) => {
@@ -50,15 +50,14 @@ export const renderLuandaMap = ({
     return ((maxLat - clamped) / (maxLat - minLat)) * 100;
   };
 
-  // Pontos de referência fixos dos municípios/bairros principais de Luanda
   const luandaLandmarks = [
-    { name: 'Cazenga (Tala Hady)', lat: -8.8105, lon: 13.2750, access: 'Acesso impossível' },
-    { name: 'Sambizanga (Ngola Kiluanje)', lat: -8.8020, lon: 13.2560, access: 'Acesso impossível' },
-    { name: 'Maianga (Lucrécia Paim)', lat: -8.8268, lon: 13.2385, access: 'Acesso normal' },
-    { name: 'Rangel (Augusto Ngangula)', lat: -8.8152, lon: 13.2498, access: 'Acesso normal' },
-    { name: 'Kilamba Kiaxi (Palanca)', lat: -8.8741, lon: 13.2652, access: 'Acesso normal' },
-    { name: 'Viana (Estalagem)', lat: -8.8920, lon: 13.3410, access: 'Acesso condicionado' },
-    { name: 'Cacuaco (Kicolo)', lat: -8.7690, lon: 13.3320, access: 'Acesso condicionado' },
+    { name: 'Zango 3 (Interior)', lat: -8.9760, lon: 13.3940, access: 'Acesso impossível' },
+    { name: 'Zango 4 (Periferia)', lat: -8.9840, lon: 13.4040, access: 'Acesso impossível' },
+    { name: 'Zango 2 (Clínica S. Esperança)', lat: -8.9650, lon: 13.3850, access: 'Acesso normal' },
+    { name: 'Zango 0 (IPAS 3051)', lat: -8.9430, lon: 13.3680, access: 'Acesso normal' },
+    { name: 'Zango 1 / Kapalanga', lat: -8.9520, lon: 13.3760, access: 'Acesso normal' },
+    { name: 'Viana (Estalagem)', lat: -8.9060, lon: 13.3560, access: 'Acesso condicionado' },
+    { name: 'Calumbo / Zango 5', lat: -8.9960, lon: 13.4120, access: 'Acesso condicionado' },
   ];
 
   // Gera elementos <g> SVG para cada bairro de referência
@@ -177,7 +176,7 @@ export const renderLuandaMap = ({
       <div style="position: absolute; top: 10px; left: 12px; z-index: 10; background-color: var(--map-legend-bg); backdrop-filter: blur(4px); border: 1px solid var(--border-strong); border-radius: 8px; padding: 7px 12px; display: flex; align-items: center; gap: 12px; font-size: 12.5px; box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);">
         <div style="display: flex; align-items: center; gap: 6px;">
           <span style="width: 8px; height: 8px; border-radius: 50%; background-color: #059669; flex-shrink: 0;"></span>
-          <span style="font-weight: 700; color: var(--text-main);">Mapa de Luanda</span>
+          <span style="font-weight: 700; color: var(--text-main);">Mapa Viana / Zango 2</span>
         </div>
         <div style="display: flex; gap: 10px; color: var(--text-dim); font-size: 11.5px;">
           <span style="color: #DC2626; font-weight: 700;">● Emergência</span>

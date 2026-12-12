@@ -69,7 +69,7 @@ const renderApp = () => {
     rootEl.innerHTML = `
       <div style="min-height: 100vh; background-color: var(--bg-surface); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;">
         <div style="width: 42px; height: 42px; border-radius: 50%; border: 3px solid var(--tint-blue-pill); border-top-color: #0284C7; animation: spin 1s linear infinite;"></div>
-        <span style="font-size: 14px; font-weight: 700; color: var(--text-main);">A carregar sistema MATERNITY SOS Luanda...</span>
+        <span style="font-size: 14px; font-weight: 700; color: var(--text-main);">A carregar MATERNITY SOS — Clínica Sagrada Esperança...</span>
       </div>
     `;
     return;
@@ -110,7 +110,7 @@ const renderApp = () => {
       isAdmin && adminTestingAppMode
         ? `
         <div style="background-color: var(--tint-blue-soft); border-bottom: 1px solid var(--tint-blue-border-soft); padding: 8px 16px; display: flex; justify-content: space-between; align-items: center; font-size: 12.5px;">
-          <span style="color: var(--tint-blue-heading); font-weight: 700;">👁️ Modo de Teste: Está a visualizar a interface simplificada da Grávida.</span>
+          <span style="color: var(--tint-blue-heading); font-weight: 700;">👁️ Modo de Teste: Está a visualizar o Portal Web simplificado da Gestante.</span>
           <button type="button" id="app-exit-test-mode-btn" style="background-color: #0284C7; color: #FFFFFF; padding: 4px 12px; border-radius: 6px; font-size: 12px; font-weight: 700;">⬅️ Voltar ao Painel do Administrador</button>
         </div>
       `
@@ -146,7 +146,7 @@ const renderApp = () => {
       <div style="background-color: #0F172A; color: #F8FAFC; padding: 7px 24px; font-size: 12px; display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid #1E293B;">
         <div style="display: flex; align-items: center; gap: 8px;">
           <span style="width: 8px; height: 8px; border-radius: 50%; background-color: #10B981;"></span>
-          <span style="font-weight: 700; letter-spacing: 0.03em;">PORTAL ADMINISTRATIVO MATERNITY SOS — SESSÃO SEGURA</span>
+          <span style="font-weight: 700; letter-spacing: 0.03em;">MATERNITY SOS • CLÍNICA SAGRADA ESPERANÇA (ZANGO 2, VIANA) — SESSÃO SEGURA</span>
         </div>
         <div style="display: flex; align-items: center; gap: 10px;">
           <button type="button" id="app-enter-test-mode-btn" style="background-color: #1E293B; color: #38BDF8; border: 1px solid #334155; padding: 4px 12px; border-radius: 6px; font-size: 11.5px; font-weight: 700;">📱 Visualizar App da Grávida</button>

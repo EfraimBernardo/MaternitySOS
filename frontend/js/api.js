@@ -136,9 +136,73 @@ export const api = {
     return handleResponse(res);
   },
 
-  // Etapa 6: Confirma a recepção formal da gestante na maternidade
+  // Etapa 6: Confirma a recepção formal da gestante na clínica (com leito opcional)
   confirmReception: async (id, data) => {
     const res = await fetch(`${API_BASE}/occurrences/${id}/confirm-reception`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  // --- Módulos Clínicos Hospitalares (Admissão até Alta) ---
+  assignBed: async (id, leito_id) => {
+    const res = await fetch(`${API_BASE}/occurrences/${id}/bed`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ leito_id }),
+    });
+    return handleResponse(res);
+  },
+
+  addVitalSigns: async (id, data) => {
+    const res = await fetch(`${API_BASE}/occurrences/${id}/vitals`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  requestExam: async (id, data) => {
+    const res = await fetch(`${API_BASE}/occurrences/${id}/exams`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  updateExam: async (id, examId, data) => {
+    const res = await fetch(`${API_BASE}/occurrences/${id}/exams/${examId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  prescribeMedication: async (id, data) => {
+    const res = await fetch(`${API_BASE}/occurrences/${id}/medications`, {
+      method: 'POST',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  updateMedicationStatus: async (id, medId, estado) => {
+    const res = await fetch(`${API_BASE}/occurrences/${id}/medications/${medId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ estado }),
+    });
+    return handleResponse(res);
+  },
+
+  dischargePatient: async (id, data) => {
+    const res = await fetch(`${API_BASE}/occurrences/${id}/discharge`, {
       method: 'PUT',
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
@@ -226,6 +290,42 @@ export const api = {
       method: 'PUT',
       headers: getAuthHeaders(),
       body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  // Lista leitos da unidade hospitalar
+  getMaternityBeds: async (id) => {
+    const res = await fetch(`${API_BASE}/maternities/${id}/beds`, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse(res);
+  },
+
+  // Atualiza estado de um leito
+  updateBedStatus: async (bedId, data) => {
+    const res = await fetch(`${API_BASE}/maternities/beds/${bedId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify(data),
+    });
+    return handleResponse(res);
+  },
+
+  // Lista stock de medicamentos essenciais e banco de sangue
+  getMaternityInventory: async (id) => {
+    const res = await fetch(`${API_BASE}/maternities/${id}/inventory`, {
+      headers: getAuthHeaders(),
+    });
+    return handleResponse(res);
+  },
+
+  // Atualiza stock de medicamento / sangue
+  updateInventoryItem: async (itemId, quantidade_atual) => {
+    const res = await fetch(`${API_BASE}/maternities/inventory/${itemId}`, {
+      method: 'PUT',
+      headers: getAuthHeaders(),
+      body: JSON.stringify({ quantidade_atual }),
     });
     return handleResponse(res);
   },

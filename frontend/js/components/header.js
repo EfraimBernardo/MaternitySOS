@@ -47,9 +47,9 @@ export const renderHeader = ({
             <div>
               <div style="display: flex; align-items: center; gap: 8px;">
                 <h1 style="font-size: 22px; font-weight: 800; color: var(--text-main); letter-spacing: -0.02em;">MATERNITY SOS</h1>
-                <span style="font-size: 12px; padding: 3px 8px; border-radius: 5px; background-color: var(--tint-blue-pill); color: var(--primary); font-weight: 700;">Luanda</span>
+                <span style="font-size: 12px; padding: 3px 8px; border-radius: 5px; background-color: var(--tint-blue-pill); color: var(--primary); font-weight: 700;">Clínica Sagrada Esperança</span>
               </div>
-              <p style="font-size: 13.5px; color: var(--text-dim); margin-top: 1px;">Apoio e Socorro Obstétrico Imediato</p>
+              <p style="font-size: 13.5px; color: var(--text-dim); margin-top: 1px;">Urgências Obstétricas • Zango 2, Viana, Luanda</p>
             </div>
           </div>
 
@@ -78,19 +78,19 @@ export const renderHeader = ({
         <div>
           <div style="display: flex; align-items: center; gap: 10px;">
             <h1 style="font-size: 21px; font-weight: 800; letter-spacing: -0.02em; color: var(--text-main);">MATERNITY SOS</h1>
-            <span style="font-size: 13px; padding: 3px 10px; border-radius: 5px; background-color: var(--tint-red-pill); color: var(--tint-red-strong); font-weight: 700;">Área Administrativa & Central 114</span>
+            <span style="font-size: 13px; padding: 3px 10px; border-radius: 5px; background-color: var(--tint-red-pill); color: var(--tint-red-strong); font-weight: 700;">Clínica Sagrada Esperança • Zango 2, Viana</span>
           </div>
-          <p style="font-size: 14px; color: var(--text-dim); margin-top: 2px;">Coordenação de Emergências Obstétricas da Província de Luanda</p>
+          <p style="font-size: 14px; color: var(--text-dim); margin-top: 2px;">Sistema Web de Gestão Hospitalar de Urgências Obstétricas e Call Center Integrado</p>
         </div>
       </div>
 
       <div style="display: flex; align-items: center; gap: 14px; background-color: var(--bg-subtle); padding: 8px 18px; border-radius: 8px; border: 1px solid var(--border-subtle); font-size: 14.5px;">
-        <span style="color: var(--text-dim); font-weight: 600;">Linhas Oficiais:</span>
-        <span style="font-weight: 800; color: #DC2626;">Central 114</span>
+        <span style="color: var(--text-dim); font-weight: 600;">Canais Clínicos:</span>
+        <span style="font-weight: 800; color: #DC2626;">Call Center 114</span>
         <span style="color: var(--border-strong);">|</span>
-        <span style="font-weight: 800; color: var(--primary);">INEMA 112</span>
+        <span style="font-weight: 800; color: var(--primary);">Triagem 5 Cores</span>
         <span style="color: var(--border-strong);">|</span>
-        <span style="font-weight: 800; color: #D97706;">Bombeiros 115</span>
+        <span style="font-weight: 800; color: #059669;">Urgência Obstétrica</span>
       </div>
 
       <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">

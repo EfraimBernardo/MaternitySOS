@@ -22,7 +22,7 @@ export const openUssdSimulator = ({ onOccurrenceCreated } = {}) => {
     phoneNumber: '+244 923 000 114',
     sessionId: `sess_${Date.now()}`,
     screenText:
-      'MATERNITY SOS Luanda (*114#)\n1. Estou grávida e preciso de ajuda\n2. Pedir ajuda para outra grávida\n3. Grávida não cadastrada — Emergência\n4. Sair',
+      'CLÍNICA SAGRADA ESPERANÇA (*114#)\n1. Estou grávida e preciso de ajuda\n2. Pedir ajuda para outra grávida\n3. Grávida não cadastrada — Emergência\n4. Sair',
     inputVal: '',
     isEnd: false,
     loading: false,

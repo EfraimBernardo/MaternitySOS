@@ -15,32 +15,42 @@ import { escapeHtml } from '../utils.js';
 
 // Desenha a etiqueta visual de prioridade clínica (L1 Crítico / L2 Urgente / L3 Estável)
 export const renderPriorityBadge = (prioridade) => {
-  // Valores padrão (cinzento neutro) caso a prioridade ainda seja 'Pendente'
   let bg = 'var(--bg-panel)';
   let color = 'var(--text-body)';
   let border = 'var(--border-strong)';
   let dot = 'var(--text-dim)';
   let label = prioridade || 'Pendente';
 
-  // Ajusta cores e texto conforme o nível de gravidade obstétrica
   if (prioridade === 'Nível 1 - Vermelho') {
     bg = 'var(--tint-red-bg)';
     color = 'var(--tint-red-text)';
     border = 'var(--tint-red-border)';
     dot = '#DC2626';
-    label = 'NÍVEL 1 — VERMELHO (CRÍTICO)';
-  } else if (prioridade === 'Nível 2 - Amarelo') {
+    label = 'VERMELHO — EMERGENTE (IMEDIATO)';
+  } else if (prioridade === 'Nível 2 - Laranja') {
+    bg = '#FFF7ED';
+    color = '#C2410C';
+    border = '#FB923C';
+    dot = '#EA580C';
+    label = 'LARANJA — MUITO URGENTE (10 MIN)';
+  } else if (prioridade === 'Nível 3 - Amarelo' || prioridade === 'Nível 2 - Amarelo') {
     bg = 'var(--tint-amber-bg)';
     color = 'var(--tint-amber-text)';
     border = 'var(--tint-amber-border)';
     dot = '#D97706';
-    label = 'NÍVEL 2 — AMARELO (URGENTE)';
-  } else if (prioridade === 'Nível 3 - Verde') {
+    label = 'AMARELO — URGENTE (60 MIN)';
+  } else if (prioridade === 'Nível 4 - Verde' || prioridade === 'Nível 3 - Verde') {
     bg = 'var(--tint-green-bg)';
     color = 'var(--tint-green-text)';
     border = 'var(--tint-green-border)';
     dot = '#059669';
-    label = 'NÍVEL 3 — VERDE (NÃO CRÍTICO)';
+    label = 'VERDE — POUCO URGENTE (120 MIN)';
+  } else if (prioridade === 'Nível 5 - Azul') {
+    bg = 'var(--tint-blue-bg)';
+    color = 'var(--primary)';
+    border = 'var(--tint-blue-border)';
+    dot = '#0284C7';
+    label = 'AZUL — NÃO URGENTE (PROGRAMADO)';
   }
 
   // Retorna o HTML da pílula com um ponto colorido à esquerda e o texto em maiúsculas
@@ -76,7 +86,11 @@ export const renderStatusBadge = (estado) => {
     bg = 'var(--tint-purple-bg)';
     color = 'var(--tint-purple-text)';
     border = 'var(--tint-purple-border)';
-  } else if (estado === 'Recepção Confirmada' || estado === 'Concluída') {
+  } else if (estado === 'Recepção Confirmada' || estado === 'Em Atendimento / Internada') {
+    bg = 'var(--tint-blue-pill)';
+    color = 'var(--primary)';
+    border = 'var(--tint-blue-border)';
+  } else if (estado === 'Alta Clínica' || estado === 'Concluída') {
     bg = 'var(--tint-green-bg)';
     color = 'var(--tint-green-strong)';
     border = 'var(--tint-green-border)';
@@ -140,12 +154,12 @@ export const renderLifecycleStepTracker = (etapaAtual = 1, estado = '') => {
   const currentStep = etapaAtual || 1;
   // Lista ordenada das 6 fases oficiais do protocolo MATERNITY SOS
   const etapas = [
-    { num: 1, label: 'Solicitação' },
+    { num: 1, label: 'Call Center / Web' },
     { num: 2, label: 'Registo' },
-    { num: 3, label: 'Triagem' },
-    { num: 4, label: 'Socorro' },
-    { num: 5, label: 'Transporte' },
-    { num: 6, label: 'Hospital' },
+    { num: 3, label: 'Triagem 5 Cores' },
+    { num: 4, label: 'Socorro / Rota' },
+    { num: 5, label: 'Aviso Prévio' },
+    { num: 6, label: 'Admissão & Alta' },
   ];
 
   // Calcula a largura percentual da linha azul de progresso (0% na etapa 1 até 90% na etapa 6)
@@ -157,7 +171,7 @@ export const renderLifecycleStepTracker = (etapaAtual = 1, estado = '') => {
       const isPassed = step.num < currentStep;
       const isCurrent = step.num === currentStep;
       // Na etapa 6 concluída, todos os círculos ficam marcados como concluídos
-      const isCompleted = currentStep === 6 && (estado === 'Recepção Confirmada' || estado === 'Concluída');
+      const isCompleted = currentStep === 6 && (estado === 'Alta Clínica' || estado === 'Concluída');
 
       let circleBg = 'var(--bg-surface)';
       let circleBorder = 'var(--border-strong)';

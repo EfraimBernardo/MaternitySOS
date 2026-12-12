@@ -40,12 +40,12 @@ export const mountGravidaPortal = (container, { user }) => {
     showForm: false,
     sintomasSelecionados: [],
     outrosSintomas: '',
-    bairro: user?.bairro_base || 'Tala Hady',
-    rua: 'Rua dos Comandos',
-    pontoReferencia: 'Próximo ao Centro de Saúde',
+    bairro: user?.bairro_base || 'Zango 2',
+    rua: 'Rua 14, Quadra G',
+    pontoReferencia: 'Próximo ao Mercado do Zango 2',
     telefoneContato: user?.telefone || '+244 923 456 789',
     usarGps: true,
-    coords: { lat: -8.8105, lon: 13.2750 },
+    coords: { lat: -8.9675, lon: 13.3880 },
     nomeOutra: '',
     relacaoOutra: 'Vizinho',
   };
@@ -149,7 +149,7 @@ export const mountGravidaPortal = (container, { user }) => {
     render();
     try {
       const payload = {
-        canal_entrada: isAjudaOutra ? 'App Cidadão Auxílio' : 'App MATERNITY SOS Luanda',
+        canal_entrada: isAjudaOutra ? 'Cidadão Auxílio' : 'Portal Web Gestante',
         solicitante_nome: isAjudaOutra
           ? `${user?.nome || 'Acompanhante'} (Ajudando)`
           : user?.nome || 'Esperança Manuel',
@@ -160,13 +160,13 @@ export const mountGravidaPortal = (container, { user }) => {
           state.outrosSintomas ? ` - Outro: ${state.outrosSintomas}` : ''
         }`,
         sinais_alerta: state.sintomasSelecionados,
-        municipio: 'Luanda',
+        municipio: 'Viana',
         bairro: state.bairro,
         rua: state.rua,
         ponto_referencia: state.pontoReferencia,
         latitude: state.coords.lat,
         longitude: state.coords.lon,
-        origem_coordenadas: state.usarGps ? 'GPS Automático do Telemóvel' : 'Entrada Manual',
+        origem_coordenadas: state.usarGps ? 'GPS Automático' : 'Entrada Manual',
       };
 
       // Se for ajuda comunitária a terceiros, marca como não cadastrada e identifica o nome informado
@@ -230,7 +230,7 @@ export const mountGravidaPortal = (container, { user }) => {
           <div style="background-color: var(--tint-green-bg); border: 1.5px solid var(--tint-green-border); padding: 16px 18px; border-radius: 12px;">
             <div style="font-size: 13px; color: var(--tint-green-strong); font-weight: 800;">🏥 Maternidade de Destino:</div>
             <div style="font-size: 16.5px; font-weight: 800; color: var(--text-main); margin-top: 3px;">${escapeHtml(
-              oc.maternidade_nome || 'Maternidade Lucrécia Paim (Maianga)'
+              oc.maternidade_nome || 'Clínica Sagrada Esperança (Zango 2, Viana)'
             )}</div>
             <div style="font-size: 14px; color: var(--tint-green-strong); margin-top: 3px; font-weight: 600;">✓ Equipa médica hospitalar já foi avisada da sua chegada</div>
           </div>
@@ -261,7 +261,7 @@ export const mountGravidaPortal = (container, { user }) => {
               ambulanceCoords: oc.ambulancia_lat ? { lat: oc.ambulancia_lat, lon: oc.ambulancia_lon } : null,
               ambulanceLabel: oc.ambulancia_codigo || 'Viatura',
               roadAccessStatus: oc.classificacao_acesso_local,
-              rendezvousCoords: oc.ponto_encontro_coordenadas ? { lat: -8.8140, lon: 13.2715 } : null,
+              rendezvousCoords: oc.ponto_encontro_coordenadas ? { lat: -8.9715, lon: 13.3900 } : null,
             })}
           </div>
         </div>
@@ -362,8 +362,8 @@ export const mountGravidaPortal = (container, { user }) => {
 
           <div style="display: flex; flex-direction: column; gap: 12px;">
             <div>
-              <label style="display: block; font-size: 13.5px; color: var(--text-dim); font-weight: 600; margin-bottom: 4px;">Bairro em Luanda *</label>
-              <input type="text" id="gp-bairro-input" required placeholder="Ex: Tala Hady, Cazenga, Viana..." value="${escapeHtml(state.bairro)}" style="width: 100%;" />
+              <label style="display: block; font-size: 13.5px; color: var(--text-dim); font-weight: 600; margin-bottom: 4px;">Bairro em Viana / Luanda *</label>
+              <input type="text" id="gp-bairro-input" required placeholder="Ex: Zango 2, Zango 3, Viana..." value="${escapeHtml(state.bairro)}" style="width: 100%;" />
             </div>
             <div>
               <label style="display: block; font-size: 13.5px; color: var(--text-dim); font-weight: 600; margin-bottom: 4px;">Ponto de Referência Conhecido * (Para o socorro achar rápido)</label>
@@ -387,7 +387,7 @@ export const mountGravidaPortal = (container, { user }) => {
           <div style="width: 64px; height: 64px; border-radius: 50%; background-color: var(--tint-red-bg); color: #DC2626; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; flex-shrink: 0;">🤰</div>
           <div>
             <h3 style="font-size: 21px; font-weight: 800; color: var(--text-main);">${escapeHtml(user?.linkedData?.nome_completo || user?.nome || 'Esperança Manuel')}</h3>
-            <span style="font-size: 15px; color: var(--text-dim);">Processo Pré-Natal: <strong style="color: var(--text-main);">${escapeHtml(user?.linkedData?.numero_processo || 'GRAV-2026-0814')}</strong></span>
+            <span style="font-size: 15px; color: var(--text-dim);">Processo Pré-Natal: <strong style="color: var(--text-main);">${escapeHtml(user?.linkedData?.numero_processo || 'CSE-2026-0814')}</strong></span>
           </div>
         </div>
 
@@ -410,8 +410,12 @@ export const mountGravidaPortal = (container, { user }) => {
             <div style="font-size: 20px; font-weight: 800; color: var(--text-main); margin-top: 2px;">${escapeHtml(user?.linkedData?.idade || 26)} Anos</div>
           </div>
           <div style="background-color: var(--bg-subtle); padding: 14px; border-radius: 10px; border: 1.5px solid var(--border-subtle); grid-column: span 2;">
-            <span style="font-size: 13px; color: var(--text-dim); font-weight: 600;">Maternidade de Referência:</span>
-            <div style="font-size: 16px; font-weight: 800; color: var(--tint-green-strong); margin-top: 2px;">Maternidade Lucrécia Paim (Maianga, Luanda)</div>
+            <span style="font-size: 13px; color: var(--text-dim); font-weight: 600;">Alergias Registadas:</span>
+            <div style="font-size: 15px; font-weight: 800; color: var(--tint-red-strong); margin-top: 2px;">${escapeHtml(user?.linkedData?.alergias || 'Sem alergias medicamentosas conhecidas')}</div>
+          </div>
+          <div style="background-color: var(--bg-subtle); padding: 14px; border-radius: 10px; border: 1.5px solid var(--border-subtle); grid-column: span 2;">
+            <span style="font-size: 13px; color: var(--text-dim); font-weight: 600;">Unidade Hospitalar de Acompanhamento:</span>
+            <div style="font-size: 16px; font-weight: 800; color: var(--tint-green-strong); margin-top: 2px;">Clínica Sagrada Esperança (Zango 2, Município de Viana, Luanda)</div>
           </div>
         </div>
       </div>
@@ -473,7 +477,7 @@ export const mountGravidaPortal = (container, { user }) => {
           <div style="background-color: var(--bg-subtle); padding: 16px; border-radius: 12px; border: 1.5px solid var(--border-subtle);">
             <span style="font-size: 14px; font-weight: 800; color: var(--text-main); display: block; margin-bottom: 10px;">Onde ela está agora? (Luanda)</span>
             <div style="display: flex; flex-direction: column; gap: 10px;">
-              <input type="text" id="gp-bairro-outra" placeholder="Bairro (ex: Cazenga, Viana, Sambizanga...)" value="${escapeHtml(state.bairro)}" style="width: 100%;" />
+              <input type="text" id="gp-bairro-outra" placeholder="Bairro (ex: Zango 2, Zango 3, Estalagem...)" value="${escapeHtml(state.bairro)}" style="width: 100%;" />
               <input type="text" id="gp-ref-outra" placeholder="Ponto de Referência (ex: perto da padaria, da paragem...)" value="${escapeHtml(state.pontoReferencia)}" style="width: 100%;" />
             </div>
           </div>
@@ -636,7 +640,7 @@ export const mountGravidaPortal = (container, { user }) => {
           ambulanceCoords: { lat: data.latitude, lon: data.longitude },
           ambulanceLabel: state.activeOccurrence.ambulancia_codigo || 'Viatura',
           roadAccessStatus: state.activeOccurrence.classificacao_acesso_local,
-          rendezvousCoords: state.activeOccurrence.ponto_encontro_coordenadas ? { lat: -8.8140, lon: 13.2715 } : null,
+          rendezvousCoords: state.activeOccurrence.ponto_encontro_coordenadas ? { lat: -8.9715, lon: 13.3900 } : null,
         });
       }
     }
