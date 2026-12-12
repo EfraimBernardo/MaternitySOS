@@ -1,8 +1,20 @@
+/**
+ * ============================================================================
+ * CONTROLADOR DE RELATÓRIOS E KPIs (backend/src/controllers/reports.controller.js)
+ * ============================================================================
+ * Executa consultas SQL agregadas (COUNT, SUM, AVG, FILTER) no PostgreSQL para
+ * alimentar os painéis de gestão do Operador, Supervisor e Administrador com
+ * indicadores operacionais em tempo real e logs de auditoria.
+ * ============================================================================
+ */
+
+// Ligação ao PostgreSQL
 const db = require('../db');
 
+// Calcula todos os indicadores principais (KPIs) para o painel de decisão
 const getDashboardKPIs = async (req, res, next) => {
   try {
-    // 1. Total e distribuição por estado
+    // 1. Contagem total de ocorrências e distribuição por estado/prioridade usando cláusula FILTER do PostgreSQL
     const countsResult = await db.query(`
       SELECT
         COUNT(*) AS total_ocorrencias,
@@ -18,7 +30,7 @@ const getDashboardKPIs = async (req, res, next) => {
       FROM ocorrencias;
     `);
 
-    // 2. Ambulâncias disponíveis vs em missão
+    // 2. Resumo operacional da frota de ambulâncias (livres vs em missão vs indisponíveis)
     const ambCounts = await db.query(`
       SELECT
         COUNT(*) AS total_ambulancias,
@@ -29,7 +41,7 @@ const getDashboardKPIs = async (req, res, next) => {
       FROM ambulancias;
     `);
 
-    // 3. Maternidades com camas livres totais
+    // 3. Resumo da rede de maternidades: soma total de camas livres e quantas estão em sobrecarga
     const matCounts = await db.query(`
       SELECT
         COUNT(*) AS total_maternidades,
@@ -38,7 +50,7 @@ const getDashboardKPIs = async (req, res, next) => {
       FROM maternidades;
     `);
 
-    // 4. Médias de tempo operacional (em minutos)
+    // 4. Médias de tempo operacional (calcula a diferença entre timestamps em segundos via EPOCH e divide por 60 para obter minutos)
     const timeAverages = await db.query(`
       SELECT
         ROUND(AVG(EXTRACT(EPOCH FROM (tempo_primeira_resposta - tempo_inicio)) / 60)::numeric, 1) AS media_minutos_primeira_resposta,
@@ -48,14 +60,14 @@ const getDashboardKPIs = async (req, res, next) => {
       WHERE tempo_primeira_resposta IS NOT NULL;
     `);
 
-    // 5. Percentual de ocorrências com geolocalização identificada
+    // 5. Percentagem de ocorrências que possuem coordenadas GPS válidas (NULLIF evita divisão por zero se a tabela estiver vazia)
     const geoPerc = await db.query(`
       SELECT
         ROUND((COUNT(*) FILTER (WHERE latitude IS NOT NULL AND longitude IS NOT NULL)::numeric / NULLIF(COUNT(*), 0) * 100), 1) AS perc_geolocalizacao_identificada
       FROM ocorrencias;
     `);
 
-    // 6. Distribuição por canal de entrada
+    // 6. Contagem de emergências agrupadas pelo canal de entrada (Botão App, Cidadão, USSD *114#, Chamada 114, etc.)
     const canaisResult = await db.query(`
       SELECT canal_entrada, COUNT(*) AS total
       FROM ocorrencias
@@ -63,7 +75,7 @@ const getDashboardKPIs = async (req, res, next) => {
       ORDER BY total DESC;
     `);
 
-    // 7. Distribuição por município de Luanda
+    // 7. Contagem de emergências agrupadas por município de Luanda
     const municipiosResult = await db.query(`
       SELECT municipio, COUNT(*) AS total
       FROM ocorrencias
@@ -71,6 +83,7 @@ const getDashboardKPIs = async (req, res, next) => {
       ORDER BY total DESC;
     `);
 
+    // Devolve todos os blocos de KPIs num único JSON para o frontend
     res.json({
       success: true,
       kpis: {
@@ -88,7 +101,7 @@ const getDashboardKPIs = async (req, res, next) => {
   }
 };
 
-// Obter logs de auditoria
+// Devolve os 100 registos mais recentes de auditoria operacional do sistema
 const getAuditLogs = async (req, res, next) => {
   try {
     const result = await db.query(
@@ -106,6 +119,7 @@ const getAuditLogs = async (req, res, next) => {
   }
 };
 
+// Exporta as funções para reports.routes.js
 module.exports = {
   getDashboardKPIs,
   getAuditLogs,

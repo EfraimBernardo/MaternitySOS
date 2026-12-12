@@ -1,7 +1,21 @@
+/**
+ * ============================================================================
+ * CONTROLADOR DE ZONAS VULNERÁVEIS E VIAS (backend/src/controllers/zones.controller.js)
+ * ============================================================================
+ * Gere os bairros e vias críticas da Província de Luanda (ex: Tala Hady,
+ * Ngola Kiluanje, Zango), permitindo consultar acessibilidade, reportar
+ * bloqueios/alagamentos e validá-los oficialmente na Central de Regulação.
+ * ============================================================================
+ */
+
+// Pool PostgreSQL
 const db = require('../db');
+// Serviço de auditoria
 const { logAudit } = require('../services/auditService');
+// Emissores WebSocket para notificar a Central e todos os mapas sobre bloqueios viários
 const { emitToAll, emitToCentral } = require('../realtime/socketHandler');
 
+// Lista todas as zonas ordenando primeiro as mais críticas ("Acesso impossível", depois "Condicionado", depois "Normal")
 const getZones = async (req, res, next) => {
   try {
     const result = await db.query(
@@ -24,6 +38,7 @@ const getZones = async (req, res, next) => {
   }
 };
 
+// Obtém os detalhes de uma zona vulnerável específica pelo ID
 const getZoneById = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -41,21 +56,24 @@ const getZoneById = async (req, res, next) => {
   }
 };
 
-// Reportar bloqueio ou condição de via (cidadão ou equipa)
+// Permite a um cidadão, equipa de emergência ou operador reportar bloqueio/alagamento numa via
 const reportRoadCondition = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { motivo_bloqueio, classificacao_sugerida, descricao } = req.body;
 
+    // Confirma se a zona existe
     const zoneResult = await db.query('SELECT * FROM zonas_vulneraveis WHERE id = $1', [id]);
     if (zoneResult.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Zona não encontrada.' });
     }
     const zone = zoneResult.rows[0];
 
+    // Verifica se quem está a reportar tem perfil técnico da Central (operador/supervisor/admin)
     const isOperator = req.user && ['operador', 'supervisor', 'administrador'].includes(req.user.perfil);
 
-    // Se reportado por cidadão, fica pendente de verificação técnica da central
+    // Se reportado por cidadão/equipa externa, marca bloqueio_verificado = false até validação da Central;
+    // Se for operador/supervisor, já marca como verificado = true e pode alterar a classificação imediatamente
     const result = await db.query(
       `UPDATE zonas_vulneraveis
        SET bloqueio_ativo = true,
@@ -69,7 +87,7 @@ const reportRoadCondition = async (req, res, next) => {
        RETURNING *`,
       [
         motivo_bloqueio,
-        isOperator, // verificado se for operador/supervisor
+        isOperator,
         req.user ? `${req.user.nome} (${req.user.perfil})` : 'Cidadão via App',
         descricao,
         classificacao_sugerida || null,
@@ -79,6 +97,7 @@ const reportRoadCondition = async (req, res, next) => {
 
     const updated = result.rows[0];
 
+    // Grava o reporte viário no log de auditoria
     await logAudit({
       usuarioId: req.user ? req.user.id : null,
       usuarioNome: req.user ? req.user.nome : 'Reporte Comunitário',
@@ -90,6 +109,7 @@ const reportRoadCondition = async (req, res, next) => {
       detalhes: `Alerta de via em ${zone.nome_zona}: ${motivo_bloqueio} (Verificado: ${isOperator})`,
     });
 
+    // Notifica a Central 114 em tempo real sobre o novo alerta viário
     emitToCentral('zone:road_reported', updated);
 
     res.json({
@@ -104,12 +124,13 @@ const reportRoadCondition = async (req, res, next) => {
   }
 };
 
-// Verificação oficial por operador/supervisor
+// Verificação e validação oficial de uma via pelo Operador, Supervisor ou Administrador
 const verifyRoadCondition = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { classificacao_acesso, bloqueio_ativo, motivo_bloqueio, ponto_encontro_alternativo } = req.body;
 
+    // COALESCE mantém o valor antigo caso algum campo opcional venha nulo/omitido
     const result = await db.query(
       `UPDATE zonas_vulneraveis
        SET classificacao_acesso = COALESCE($1, classificacao_acesso),
@@ -127,6 +148,7 @@ const verifyRoadCondition = async (req, res, next) => {
       return res.status(404).json({ success: false, message: 'Zona não encontrada.' });
     }
 
+    // Atualiza o mapa de todos os utilizadores ligados com o novo estado verificado da via
     emitToAll('zone:updated', result.rows[0]);
 
     res.json({
@@ -139,6 +161,7 @@ const verifyRoadCondition = async (req, res, next) => {
   }
 };
 
+// Exporta as funções para zones.routes.js
 module.exports = {
   getZones,
   getZoneById,

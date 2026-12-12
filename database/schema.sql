@@ -3,11 +3,15 @@
 -- Província de Luanda, Angola | Pilar: Care | Saúde e Proteção Social
 -- Arquivo: database/schema.sql
 -- ============================================================================
+-- Este ficheiro SQL cria toda a estrutura (tabelas, colunas, relações, regras CHECK
+-- e índices) da base de dados PostgreSQL do projeto.
+-- Para recriar o banco do zero: psql -U mamasalva_user -d mamasalva -f database/schema.sql
+-- ============================================================================
 
--- Extensões úteis
+-- Ativa a extensão uuid-ossp do PostgreSQL (útil caso queira gerar identificadores UUID no futuro)
 CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
 
--- Limpeza preventiva de tabelas
+-- Limpeza preventiva: apaga as tabelas existentes na ordem inversa das dependências (CASCADE remove vínculos)
 DROP TABLE IF EXISTS audit_logs CASCADE;
 DROP TABLE IF EXISTS mensagens_sms_ussd CASCADE;
 DROP TABLE IF EXISTS ocorrencia_historico_estados CASCADE;
@@ -20,14 +24,20 @@ DROP TABLE IF EXISTS maternidades CASCADE;
 DROP TABLE IF EXISTS users CASCADE;
 
 -- ----------------------------------------------------------------------------
--- 1. TABELA DE UTILIZADORES E CONTROLE DE ACESSO (7 PERFIS)
+-- 1. TABELA DE UTILIZADORES E CONTROLO DE ACESSO (7 PERFIS)
 -- ----------------------------------------------------------------------------
 CREATE TABLE users (
+    -- Chave primária autoincrementada (1, 2, 3...)
     id SERIAL PRIMARY KEY,
+    -- Nome completo do utilizador (obrigatório)
     nome VARCHAR(150) NOT NULL,
+    -- Email único para login (não pode haver dois iguais)
     email VARCHAR(150) UNIQUE NOT NULL,
+    -- Telefone único (usado também para login e para ligar pedidos de socorro ao utilizador)
     telefone VARCHAR(30) UNIQUE NOT NULL,
+    -- Palavra-passe encriptada com bcrypt (NUNCA guardamos a senha em texto limpo!)
     password_hash VARCHAR(255) NOT NULL,
+    -- Perfil RBAC: a restrição CHECK garante que só entram os 7 perfis oficiais do sistema
     perfil VARCHAR(50) NOT NULL CHECK (
         perfil IN (
             'gravida',
@@ -39,14 +49,19 @@ CREATE TABLE users (
             'administrador'
         )
     ),
+    -- Município e bairro onde o utilizador costuma operar/residir
     municipio_base VARCHAR(100) DEFAULT 'Luanda',
     bairro_base VARCHAR(100),
+    -- Indica se a conta está ativa (false bloqueia o login sem apagar o histórico)
     ativo BOOLEAN NOT NULL DEFAULT true,
+    -- Data/hora do último login bem-sucedido
     ultimo_acesso TIMESTAMPTZ,
+    -- Carimbos automáticos de criação e atualização
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Índices para acelerar pesquisas frequentes por perfil, email e telefone
 CREATE INDEX idx_users_perfil ON users(perfil);
 CREATE INDEX idx_users_email ON users(email);
 CREATE INDEX idx_users_telefone ON users(telefone);
@@ -56,31 +71,40 @@ CREATE INDEX idx_users_telefone ON users(telefone);
 -- ----------------------------------------------------------------------------
 CREATE TABLE maternidades (
     id SERIAL PRIMARY KEY,
+    -- Liga a maternidade a uma conta de utilizador com perfil 'maternidade' (se o user for apagado, fica NULL)
     user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    -- Nome completo e sigla única (ex: 'Maternidade Lucrécia Paim', 'MLP')
     nome VARCHAR(150) NOT NULL,
     sigla VARCHAR(30) NOT NULL UNIQUE,
+    -- Localização administrativa e morada em Luanda
     municipio VARCHAR(100) NOT NULL,
     bairro VARCHAR(100) NOT NULL,
     endereco TEXT NOT NULL,
+    -- Contactos diretos da urgência e recepção hospitalar
     telefone_emergencia VARCHAR(30) NOT NULL,
     telefone_recepcao VARCHAR(30) NOT NULL,
+    -- Coordenadas GPS exatas do hospital (7 casas decimais) para desenhar no mapa e calcular rotas
     latitude NUMERIC(10, 7) NOT NULL,
     longitude NUMERIC(10, 7) NOT NULL,
+    -- Estado atual da unidade: só aceita um destes 4 estados
     estado_funcionamento VARCHAR(50) NOT NULL DEFAULT 'Normal' CHECK (
         estado_funcionamento IN ('Normal', 'Sobrecarga', 'Restrito', 'Inoperante')
     ),
+    -- Recursos disponíveis em tempo real (não podem ser negativos)
     camas_totais INT NOT NULL DEFAULT 40 CHECK (camas_totais >= 0),
     camas_obstetricas_livres INT NOT NULL DEFAULT 10 CHECK (camas_obstetricas_livres >= 0),
     salas_parto_ativas INT NOT NULL DEFAULT 4 CHECK (salas_parto_ativas >= 0),
     bloco_operatorio_disponivel BOOLEAN NOT NULL DEFAULT true,
     neonatologia_ativa BOOLEAN NOT NULL DEFAULT true,
     equipa_obstetrica_plantao VARCHAR(150) NOT NULL DEFAULT 'Equipa Alpha de Plantão',
+    -- Array de textos PostgreSQL (TEXT[]) listando especialidades ativas
     servicos_disponiveis TEXT[] NOT NULL DEFAULT '{"Parto Normal", "Cesariana de Emergência", "Cuidados Neonatais", "Hemoterapia", "Ecografia"}'::TEXT[],
     observacoes_capacidade TEXT,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Índices para filtrar maternidades por município e estado de funcionamento
 CREATE INDEX idx_maternidades_municipio ON maternidades(municipio);
 CREATE INDEX idx_maternidades_estado ON maternidades(estado_funcionamento);
 
@@ -89,21 +113,27 @@ CREATE INDEX idx_maternidades_estado ON maternidades(estado_funcionamento);
 -- ----------------------------------------------------------------------------
 CREATE TABLE gravidas (
     id SERIAL PRIMARY KEY,
+    -- Referência à conta de login da gestante (quando cadastrada na app)
     user_id INT REFERENCES users(id) ON DELETE SET NULL,
+    -- Código do processo pré-natal (ex: GRAV-2026-0814)
     numero_processo VARCHAR(50) NOT NULL UNIQUE,
     nome_completo VARCHAR(150) NOT NULL,
     data_nascimento DATE,
+    -- Idade e semanas de gestação com validação de limites biológicos plausíveis
     idade INT CHECK (idade >= 10 AND idade <= 65),
     semanas_gestacao INT NOT NULL CHECK (semanas_gestacao >= 1 AND semanas_gestacao <= 45),
     telefone_contato VARCHAR(30) NOT NULL,
     telefone_alternativo VARCHAR(30),
+    -- Residência e ponto de referência para despacho rápido mesmo sem GPS
     municipio_residencia VARCHAR(100) NOT NULL DEFAULT 'Luanda',
     bairro_residencia VARCHAR(100) NOT NULL,
     endereco_detalhado TEXT,
     ponto_referencia TEXT NOT NULL,
     latitude_residencia NUMERIC(10, 7),
     longitude_residencia NUMERIC(10, 7),
+    -- Maternidade onde faz o acompanhamento pré-natal habitual
     maternidade_acompanhamento_id INT REFERENCES maternidades(id) ON DELETE SET NULL,
+    -- Dados clínicos confidenciais (ocultados automaticamente para o perfil 'cidadao')
     condicoes_clinicas TEXT[] DEFAULT '{}'::TEXT[],
     grupo_sanguineo VARCHAR(10) CHECK (grupo_sanguineo IN ('A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-', 'Desconhecido')),
     observacoes_prenatal TEXT,
@@ -111,6 +141,7 @@ CREATE TABLE gravidas (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Índices para acelerar pesquisa por nº de processo, telefone e bairro
 CREATE INDEX idx_gravidas_processo ON gravidas(numero_processo);
 CREATE INDEX idx_gravidas_telefone ON gravidas(telefone_contato);
 CREATE INDEX idx_gravidas_bairro ON gravidas(bairro_residencia);
@@ -122,6 +153,7 @@ CREATE TABLE zonas_vulneraveis (
     id SERIAL PRIMARY KEY,
     nome_zona VARCHAR(150) NOT NULL,
     municipio VARCHAR(100) NOT NULL,
+    -- Classificação logística da estrada para ambulâncias
     classificacao_acesso VARCHAR(60) NOT NULL CHECK (
         classificacao_acesso IN (
             'Acesso normal',
@@ -132,9 +164,11 @@ CREATE TABLE zonas_vulneraveis (
     latitude NUMERIC(10, 7) NOT NULL,
     longitude NUMERIC(10, 7) NOT NULL,
     descricao_condicoes TEXT NOT NULL,
+    -- Local seguro mais próximo onde a ambulância consegue estacionar e esperar (ponto de encontro)
     ponto_encontro_alternativo TEXT,
     latitude_ponto_encontro NUMERIC(10, 7),
     longitude_ponto_encontro NUMERIC(10, 7),
+    -- Indica se existe bloqueio ativo (ex: alagamento) e se já foi validado por um operador/supervisor
     bloqueio_ativo BOOLEAN NOT NULL DEFAULT false,
     motivo_bloqueio TEXT,
     bloqueio_verificado BOOLEAN NOT NULL DEFAULT true,
@@ -152,7 +186,9 @@ CREATE INDEX idx_zonas_bloqueio ON zonas_vulneraveis(bloqueio_ativo);
 CREATE TABLE ambulancias (
     id SERIAL PRIMARY KEY,
     codigo_identificacao VARCHAR(50) NOT NULL UNIQUE,
-    instituicao VARCHAR(100) NOT NULL, -- INEMA, Bombeiros, Cruz Vermelha
+    -- Instituição responsável (ex: INEMA, Bombeiros, Cruz Vermelha de Angola)
+    instituicao VARCHAR(100) NOT NULL,
+    -- Tipo de viatura (influencia quais zonas difíceis consegue atravessar)
     tipo_veiculo VARCHAR(60) NOT NULL DEFAULT 'Ambulância de Suporte Básico' CHECK (
         tipo_veiculo IN (
             'Ambulância de Suporte Básico',
@@ -163,6 +199,7 @@ CREATE TABLE ambulancias (
     matricula VARCHAR(30) NOT NULL,
     base_operacional VARCHAR(100) NOT NULL,
     zona_operacao_principal VARCHAR(100) NOT NULL,
+    -- Estado operacional atual da viatura
     estado_operacional VARCHAR(50) NOT NULL DEFAULT 'Livre' CHECK (
         estado_operacional IN (
             'Livre',
@@ -172,12 +209,15 @@ CREATE TABLE ambulancias (
             'Indisponível'
         )
     ),
+    -- Posição GPS em tempo real no mapa de Luanda
     latitude_atual NUMERIC(10, 7) NOT NULL,
     longitude_atual NUMERIC(10, 7) NOT NULL,
     equipa_responsavel VARCHAR(150) NOT NULL,
     contato_radio_telefone VARCHAR(50) NOT NULL,
+    -- Controlo de falhas de comunicação (contingência)
     ultima_comunicacao TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     alerta_falha_comunicacao BOOLEAN NOT NULL DEFAULT false,
+    -- Conta de utilizador da equipa de bordo associada a esta viatura
     user_id INT REFERENCES users(id) ON DELETE SET NULL,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -191,7 +231,9 @@ CREATE INDEX idx_amb_instituicao ON ambulancias(instituicao);
 -- ----------------------------------------------------------------------------
 CREATE TABLE ocorrencias (
     id SERIAL PRIMARY KEY,
+    -- Código único visível ao cidadão e à equipa (ex: MS-2026-0091)
     protocolo_codigo VARCHAR(50) NOT NULL UNIQUE,
+    -- Canal por onde o pedido entrou no sistema
     canal_entrada VARCHAR(50) NOT NULL CHECK (
         canal_entrada IN (
             'App Grávida',
@@ -202,6 +244,7 @@ CREATE TABLE ocorrencias (
             'SMS'
         )
     ),
+    -- Ligação opcional à ficha pré-natal (NULL se for grávida não cadastrada)
     gravida_id INT REFERENCES gravidas(id) ON DELETE SET NULL,
     solicitante_nome VARCHAR(150) NOT NULL,
     solicitante_telefone VARCHAR(50) NOT NULL,
@@ -210,8 +253,10 @@ CREATE TABLE ocorrencias (
     ),
     relacao_gravida VARCHAR(100) DEFAULT 'Própria',
     gravida_cadastrada BOOLEAN NOT NULL DEFAULT true,
+    -- Sintomas descritos e lista de sinais clínicos selecionados
     descricao_sintomas TEXT NOT NULL,
     sinais_alerta TEXT[] DEFAULT '{}'::TEXT[],
+    -- Classificação de gravidade obstétrica
     prioridade VARCHAR(30) NOT NULL DEFAULT 'Pendente' CHECK (
         prioridade IN (
             'Pendente',
@@ -224,7 +269,7 @@ CREATE TABLE ocorrencias (
     triagem_validada_por INT REFERENCES users(id) ON DELETE SET NULL,
     triagem_data TIMESTAMPTZ,
     
-    -- Localização
+    -- Bloco de Localização e Acessibilidade Viária
     municipio VARCHAR(100) NOT NULL,
     bairro VARCHAR(100) NOT NULL,
     rua VARCHAR(150),
@@ -244,7 +289,7 @@ CREATE TABLE ocorrencias (
     ),
     ponto_encontro_coordenadas TEXT,
     
-    -- Ciclo em 6 etapas e estados
+    -- Ciclo em 6 etapas (1..6) e estado detalhado da ocorrência
     etapa_atual INT NOT NULL DEFAULT 1 CHECK (etapa_atual BETWEEN 1 AND 6),
     estado_ocorrencia VARCHAR(50) NOT NULL DEFAULT 'Nova' CHECK (
         estado_ocorrencia IN (
@@ -262,7 +307,7 @@ CREATE TABLE ocorrencias (
         )
     ),
     
-    -- Coordenação e encaminhamento
+    -- Referências às equipas atribuídas e estado da comunicação com a maternidade
     operador_atribuido_id INT REFERENCES users(id) ON DELETE SET NULL,
     ambulancia_id INT REFERENCES ambulancias(id) ON DELETE SET NULL,
     maternidade_destino_id INT REFERENCES maternidades(id) ON DELETE SET NULL,
@@ -272,14 +317,14 @@ CREATE TABLE ocorrencias (
     maternidade_confirmacao_em TIMESTAMPTZ,
     maternidade_responsavel_recepcao VARCHAR(150),
     
-    -- Marcadores de tempo operacionais (para relatórios e KPIs)
+    -- Marcadores temporais usados para calcular os KPIs (tempo de resposta, despacho, conclusão)
     tempo_inicio TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     tempo_primeira_resposta TIMESTAMPTZ,
     tempo_atribuicao_equipa TIMESTAMPTZ,
     tempo_chegada_local TIMESTAMPTZ,
     tempo_conclusao TIMESTAMPTZ,
     
-    -- Contingências e salvaguardas humanas
+    -- Campos de contingência e salvaguarda humana (suspeita de trote / alertas de zona crítica)
     is_suspeita_trote BOOLEAN NOT NULL DEFAULT false,
     motivo_suspeita TEXT,
     revisao_supervisor_feita BOOLEAN NOT NULL DEFAULT false,
@@ -292,6 +337,7 @@ CREATE TABLE ocorrencias (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- Índices para acelerar filas de prioridade, filtros de estado e relatórios
 CREATE INDEX idx_ocorrencias_prioridade ON ocorrencias(prioridade);
 CREATE INDEX idx_ocorrencias_estado ON ocorrencias(estado_ocorrencia);
 CREATE INDEX idx_ocorrencias_etapa ON ocorrencias(etapa_atual);
@@ -305,12 +351,14 @@ CREATE INDEX idx_ocorrencias_tempo_inicio ON ocorrencias(tempo_inicio);
 -- ----------------------------------------------------------------------------
 CREATE TABLE ocorrencia_historico_estados (
     id SERIAL PRIMARY KEY,
+    -- Se uma ocorrência for apagada, todo o seu histórico também é apagado (CASCADE)
     ocorrencia_id INT NOT NULL REFERENCES ocorrencias(id) ON DELETE CASCADE,
     etapa INT NOT NULL,
     estado_anterior VARCHAR(50),
     estado_novo VARCHAR(50) NOT NULL,
     atualizado_por_usuario_id INT REFERENCES users(id) ON DELETE SET NULL,
     descricao_evento TEXT NOT NULL,
+    -- Campo JSONB flexível para guardar metadados adicionais de cada transição
     detalhes_json JSONB DEFAULT '{}'::JSONB,
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -362,6 +410,7 @@ CREATE TABLE audit_logs (
     entidade VARCHAR(50) NOT NULL,
     entidade_id VARCHAR(50),
     ip_origem VARCHAR(50),
+    -- Guarda fotografia JSON dos dados antes e depois da alteração
     dados_anteriores JSONB,
     dados_novos JSONB,
     detalhes TEXT,

@@ -1,9 +1,24 @@
+/**
+ * ============================================================================
+ * CONTROLADOR DE MATERNIDADES (backend/src/controllers/maternities.controller.js)
+ * ============================================================================
+ * Gere a consulta das unidades hospitalares/maternidades de Luanda, a contagem
+ * em tempo real de ambulâncias a caminho e a atualização de vagas (camas livres,
+ * bloco operatório, neonatologia e equipa de plantão).
+ * ============================================================================
+ */
+
+// Ligação ao PostgreSQL
 const db = require('../db');
+// Serviço de auditoria para registar mudanças de capacidade hospitalar
 const { logAudit } = require('../services/auditService');
+// Emissor WebSocket para avisar imediatamente a Central 114 quando uma maternidade entra em sobrecarga ou liberta camas
 const { emitToAll, emitToCentral } = require('../realtime/socketHandler');
 
+// Lista todas as maternidades com uma subconsulta contando quantas ocorrências estão a caminho dessa unidade
 const getMaternities = async (req, res, next) => {
   try {
+    // A subconsulta 'chegadas_iminentes' conta ocorrências já encaminhadas mas ainda não recebidas/concluídas
     const result = await db.query(
       `SELECT m.*,
               (SELECT COUNT(*) FROM ocorrencias o
@@ -23,15 +38,17 @@ const getMaternities = async (req, res, next) => {
   }
 };
 
+// Obtém os dados de uma maternidade específica e todas as ocorrências encaminhadas para ela
 const getMaternityById = async (req, res, next) => {
   try {
     const { id } = req.params;
+    // Busca os dados cadastrais da maternidade
     const result = await db.query('SELECT * FROM maternidades WHERE id = $1', [id]);
     if (result.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Maternidade não encontrada.' });
     }
 
-    // Buscar transferências ativas
+    // Busca todas as ocorrências (exceto canceladas) cujo destino é esta maternidade, com dados clínicos da gestante e viatura
     const ocorrenciasResult = await db.query(
       `SELECT o.*, g.nome_completo AS gravida_nome, g.semanas_gestacao, g.condicoes_clinicas, g.grupo_sanguineo,
               a.codigo_identificacao AS ambulancia_codigo
@@ -54,9 +71,11 @@ const getMaternityById = async (req, res, next) => {
   }
 };
 
+// Atualiza os recursos e estado operacional de uma maternidade (usado pelo perfil Maternidade ou Supervisor)
 const updateMaternityCapacity = async (req, res, next) => {
   try {
     const { id } = req.params;
+    // Extrai os campos de capacidade que podem ser atualizados
     const {
       estado_funcionamento,
       camas_obstetricas_livres,
@@ -67,12 +86,14 @@ const updateMaternityCapacity = async (req, res, next) => {
       observacoes_capacidade,
     } = req.body;
 
+    // Confirma que a maternidade existe antes de atualizar
     const currentResult = await db.query('SELECT * FROM maternidades WHERE id = $1', [id]);
     if (currentResult.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Maternidade não encontrada.' });
     }
     const current = currentResult.rows[0];
 
+    // Constrói dinamicamente o UPDATE apenas com os campos enviados (ignora campos undefined)
     const fields = [];
     const values = [];
     let idx = 1;
@@ -106,6 +127,7 @@ const updateMaternityCapacity = async (req, res, next) => {
       values.push(observacoes_capacidade);
     }
 
+    // Atualiza o timestamp de modificação e adiciona o ID para o WHERE
     fields.push(`updated_at = CURRENT_TIMESTAMP`);
     values.push(id);
 
@@ -119,6 +141,7 @@ const updateMaternityCapacity = async (req, res, next) => {
     const result = await db.query(updateQuery, values);
     const updated = result.rows[0];
 
+    // Regista a alteração de capacidade na auditoria
     await logAudit({
       usuarioId: req.user.id,
       usuarioNome: req.user.nome,
@@ -130,6 +153,7 @@ const updateMaternityCapacity = async (req, res, next) => {
       detalhes: `Capacidade de ${updated.nome} atualizada: ${updated.camas_obstetricas_livres} camas livres, estado: ${updated.estado_funcionamento}`,
     });
 
+    // Emite evento em tempo real para atualizar imediatamente mapas e listas de encaminhamento
     emitToAll('maternity:capacity_updated', updated);
     emitToCentral('maternity:capacity_updated', updated);
 
@@ -143,6 +167,7 @@ const updateMaternityCapacity = async (req, res, next) => {
   }
 };
 
+// Exporta as funções para maternities.routes.js
 module.exports = {
   getMaternities,
   getMaternityById,

@@ -1,13 +1,47 @@
 <!DOCTYPE html>
+<!-- Define o idioma principal da página como português (ajuda leitores de ecrã e navegadores) -->
 <html lang="pt">
   <head>
+    <!-- Define a codificação de caracteres para UTF-8 (permite acentos, ç, símbolos médicos, etc.) -->
     <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23DC2626'/><text x='50' y='65' font-size='38' font-weight='bold' fill='white' text-anchor='middle'>SOS</text></svg>" />
+    <!-- Define o ícone (favicon) que aparece na aba do navegador usando um SVG embutido direto no HTML -->
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%23DC2626'/><text x='50' y='65' font-size='38' font-weight='bold' fill='white' text-anchor='middle'>SOS</text></svg>"
+    />
+    <!-- Faz o layout adaptar-se ao tamanho do ecrã do telemóvel, tablet ou computador (design responsivo) -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <!-- Título exibido na aba do navegador (os alunos podem alterar este texto livremente) -->
     <title>MATERNITY SOS — Coordenação de Emergências Obstétricas (Luanda)</title>
+    <!-- Script executado antes de carregar o CSS para aplicar o tema escuro imediatamente e evitar "piscar" a tela clara -->
+    <script>
+      // Função autoexecutável (IIFE) para isolar as variáveis e não poluir o escopo global
+      (function () {
+        try {
+          // Lê no armazenamento local do navegador (localStorage) se o utilizador escolheu o tema escuro antes
+          var t = localStorage.getItem('mamasalva_theme');
+          // Se o tema guardado for 'dark', adiciona o atributo data-theme="dark" na tag <html> para o CSS ativar as cores escuras
+          if (t === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
+        } catch (e) {
+          // Ignora silenciosamente erros caso o navegador bloqueie o acesso ao localStorage (ex: modo privado restrito)
+        }
+      })();
+    </script>
+    <!-- Importa a folha de estilos CSS principal que controla cores, botões, cartões, tabelas e responsividade -->
+    <link rel="stylesheet" href="/css/styles.css" />
   </head>
   <body>
+    <!-- Contentor principal onde todo o aplicativo (login, painéis, cabeçalho, mapas) é desenhado dinamicamente via JavaScript -->
     <div id="root"></div>
-    <script type="module" src="/src/main.jsx"></script>
+    <!-- Contentor reservado para exibir alertas e notificações em tempo real no topo/canto do ecrã -->
+    <div id="notification-root"></div>
+    <!-- Contentor reservado para abrir janelas sobrepostas (modais e gavetas laterais como SMS, USSD e Atendimento 114) -->
+    <div id="modal-root"></div>
+
+    <!-- Carrega a biblioteca cliente do Socket.IO servida automaticamente pelo backend Node.js para comunicação em tempo real -->
+    <script src="/socket.io/socket.io.js"></script>
+    <!-- Carrega o ficheiro de entrada do JavaScript do frontend como módulo ES (permite usar import/export entre ficheiros) -->
+    <script type="module" src="/js/app.js"></script>
   </body>
 </html>

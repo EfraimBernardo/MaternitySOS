@@ -1,11 +1,31 @@
+/**
+ * ============================================================================
+ * CONTROLADOR PRINCIPAL DE OCORRÊNCIAS (occurrences.controller.js)
+ * ============================================================================
+ * Este é o coração do backend! Ele implementa TODO o ciclo de 6 etapas de uma
+ * emergência obstétrica no MATERNITY SOS:
+ * - Etapa 1 e 2: createOccurrence (recebe pedido de ajuda, verifica via, gera protocolo)
+ * - Etapa 3: validateTriage (operador confirma prioridade L1/L2/L3)
+ * - Etapa 4: dispatchAmbulance (despacha viatura INEMA/Bombeiros e envia SMS)
+ * - Etapa 5: referToMaternity & updateOperationalStatus (encaminhamento e transporte)
+ * - Etapa 6: confirmReception (maternidade confirma admissão e liberta viatura)
+ * - Contingência: flagSuspicious & reviewSuspicious (revisão humana de trotes)
+ * - Leitura segura: getOccurrences & getOccurrenceById (com RBAC e filtro de privacidade)
+ * ============================================================================
+ */
+
+// Ligação ao PostgreSQL
 const db = require('../db');
+// Serviços com regras clínicas, verificação de zonas, privacidade e gerador de protocolo
 const {
   evaluateObstetricPriority,
   checkZoneAccessibility,
   applyPrivacyFilter,
   generateProtocolCode,
 } = require('../services/occurrenceService');
+// Serviço de auditoria
 const { logAudit } = require('../services/auditService');
+// Emissores WebSocket (Socket.IO) para atualizar em tempo real todos os painéis envolvidos
 const {
   emitToAll,
   emitToCentral,
@@ -14,9 +34,12 @@ const {
   emitToUser,
 } = require('../realtime/socketHandler');
 
-// 1. Criar Ocorrência (Suporta os 5 canais)
+// ============================================================================
+// 1. CRIAR OCORRÊNCIA (Etapas 1 e 2 — Suporta App Grávida, Cidadão, Não Cadastrada, USSD, etc.)
+// ============================================================================
 const createOccurrence = async (req, res, next) => {
   try {
+    // Extrai os dados enviados no corpo JSON (definindo valores padrão caso não venham)
     const {
       canal_entrada = 'App Grávida',
       numero_processo,
@@ -37,6 +60,7 @@ const createOccurrence = async (req, res, next) => {
       origem_coordenadas = 'GPS Automático',
     } = req.body;
 
+    // Garante que os 5 dados essenciais de localização, contacto e sintomas estão presentes
     if (!solicitante_nome || !solicitante_telefone || !descricao_sintomas || !bairro || !ponto_referencia) {
       return res.status(400).json({
         success: false,
@@ -44,17 +68,19 @@ const createOccurrence = async (req, res, next) => {
       });
     }
 
-    // Identificar gestante se cadastrada
+    // Tenta identificar a ficha clínica da gestante pelo Nº de processo ou pelo utilizador logado
     let resolvedGravidaId = directGravidaId || null;
     let resolvedGravida = null;
 
     if (numero_processo) {
+      // Se foi informado o número de processo pré-natal, procura na tabela gravidas
       const gResult = await db.query('SELECT * FROM gravidas WHERE numero_processo = $1', [numero_processo.trim()]);
       if (gResult.rows.length > 0) {
         resolvedGravida = gResult.rows[0];
         resolvedGravidaId = resolvedGravida.id;
       }
     } else if (req.user && req.user.perfil === 'gravida') {
+      // Se quem pediu é a própria grávida autenticada, liga automaticamente à sua ficha clínica
       const gResult = await db.query('SELECT * FROM gravidas WHERE user_id = $1', [req.user.id]);
       if (gResult.rows.length > 0) {
         resolvedGravida = gResult.rows[0];
@@ -62,28 +88,32 @@ const createOccurrence = async (req, res, next) => {
       }
     }
 
+    // Gera o código único sequencial (ex: MS-2026-0008)
     const protocolo_codigo = await generateProtocolCode();
 
-    // Avaliação de triagem clínica preliminar pelo protocolo
+    // Executa o protocolo automático de triagem para sugerir Nível 1, 2 ou 3
     const triagemPreliminar = evaluateObstetricPriority(sinais_alerta, descricao_sintomas);
 
-    // Avaliação de condições viárias do bairro em Luanda
+    // Verifica na base de dados se o bairro tem ruas alagadas, degradadas ou acesso impossível
     const zonaInfo = await checkZoneAccessibility(bairro, municipio);
 
+    // Se a via for impossível para ambulância convencional, aciona automaticamente alerta ao Supervisor!
     const isAcessoImpossivel = zonaInfo.classificacao_acesso === 'Acesso impossível para ambulância convencional';
     const alertaSupervisor = isAcessoImpossivel;
     const motivoAlerta = isAcessoImpossivel
       ? `Acesso viário classificado como impossível para viatura convencional no bairro ${bairro}. Definido ponto de encontro alternativo: ${zonaInfo.ponto_encontro_alternativo || 'A designar'}.`
       : null;
 
+    // Formata o texto do ponto de encontro alternativo (ex: Largo da 5ª Avenida + coordenadas)
     const pontoEncontro = zonaInfo.ponto_encontro_alternativo
       ? `${zonaInfo.ponto_encontro_alternativo} (Lat: ${zonaInfo.latitude_ponto_encontro || ''}, Lon: ${zonaInfo.longitude_ponto_encontro || ''})`
       : null;
 
-    // Coordenadas finais: se não fornecidas por GPS/mapa, adotar centro da zona
+    // Prioridade de coordenadas: 1º GPS enviado, 2º residência da grávida, 3º centro da zona, 4º centro de Luanda
     const finalLat = latitude || (resolvedGravida ? resolvedGravida.latitude_residencia : null) || zonaInfo.latitude || -8.8383;
     const finalLon = longitude || (resolvedGravida ? resolvedGravida.longitude_residencia : null) || zonaInfo.longitude || 13.2344;
 
+    // Instrução SQL INSERT para gravar a ocorrência já na Etapa 2 ('Nova')
     const query = `
       INSERT INTO ocorrencias (
         protocolo_codigo, canal_entrada, gravida_id, solicitante_nome, solicitante_telefone,
@@ -97,6 +127,7 @@ const createOccurrence = async (req, res, next) => {
       ) RETURNING *;
     `;
 
+    // Array de valores correspondentes aos placeholders $1..$26
     const values = [
       protocolo_codigo,
       canal_entrada,
@@ -129,7 +160,7 @@ const createOccurrence = async (req, res, next) => {
     const result = await db.query(query, values);
     const novaOcorrencia = result.rows[0];
 
-    // Registrar histórico do ciclo
+    // Regista o evento inicial na linha temporal (histórico de estados) da ocorrência
     await db.query(
       `INSERT INTO ocorrencia_historico_estados (ocorrencia_id, etapa, estado_anterior, estado_novo, atualizado_por_usuario_id, descricao_evento, detalhes_json)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -144,7 +175,7 @@ const createOccurrence = async (req, res, next) => {
       ]
     );
 
-    // Registro de SMS informativo para solicitante
+    // Regista o envio automático de SMS informativo para o telefone do solicitante
     const smsContent = `MATERNITY SOS: O seu pedido de emergência ${protocolo_codigo} foi registado. A Central 114 de Luanda está a avaliar a sua prioridade. Mantenha a linha livre.`;
     await db.query(
       `INSERT INTO mensagens_sms_ussd (ocorrencia_id, telefone_destino, tipo, conteudo)
@@ -152,7 +183,7 @@ const createOccurrence = async (req, res, next) => {
       [novaOcorrencia.id, solicitante_telefone, smsContent]
     );
 
-    // Auditoria
+    // Grava no log de auditoria do sistema
     await logAudit({
       usuarioId: req.user ? req.user.id : null,
       usuarioNome: req.user ? req.user.nome : solicitante_nome,
@@ -164,8 +195,9 @@ const createOccurrence = async (req, res, next) => {
       detalhes: `Nova emergência gerada: ${protocolo_codigo} em ${bairro}, Luanda. Prioridade preliminar: ${triagemPreliminar.prioridadeSugerida}`,
     });
 
-    // Notificar central em tempo real via Socket.IO
+    // Notifica imediatamente a Central 114 via WebSockets para a ocorrência aparecer no topo da fila
     emitToCentral('occurrence:created', novaOcorrencia);
+    // Se for zona de acesso impossível, dispara alerta especial em tempo real para o perfil 'supervisor'
     if (alertaSupervisor) {
       emitToRole('supervisor', 'supervisor:alert', {
         tipo: 'ZONA_DIFICIL_ACESSO',
@@ -186,10 +218,13 @@ const createOccurrence = async (req, res, next) => {
   }
 };
 
-// 2. Listar Ocorrências (Com RBAC e filtro estrito de privacidade clínica)
+// ============================================================================
+// 2. LISTAR OCORRÊNCIAS (Com controlo de acesso por perfil e privacidade clínica)
+// ============================================================================
 const getOccurrences = async (req, res, next) => {
   try {
     const user = req.user;
+    // Consulta base juntando dados da grávida, ambulância, maternidade e operador responsável
     let query = `
       SELECT o.*,
              g.nome_completo AS gravida_nome,
@@ -213,25 +248,27 @@ const getOccurrences = async (req, res, next) => {
     `;
     const params = [];
 
-    // Regras de visualização por perfil
+    // Regras de filtragem por perfil (cada utilizador só vê o que lhe diz respeito)
     if (user.perfil === 'gravida') {
+      // A grávida vê ocorrências ligadas à sua ficha ou feitas pelo seu telefone
       query += ` WHERE (o.gravida_id IN (SELECT id FROM gravidas WHERE user_id = $1) OR o.solicitante_telefone = $2)`;
       params.push(user.id, user.telefone);
     } else if (user.perfil === 'cidadao') {
-      // Cidadão só vê ocorrências que ele próprio solicitou
+      // O cidadão só vê ocorrências solicitadas pelo seu próprio telefone
       query += ` WHERE o.solicitante_telefone = $1`;
       params.push(user.telefone);
     } else if (user.perfil === 'equipa_emergencia') {
-      // Equipe vê apenas ocorrências da sua ambulância
+      // A equipa de resgate vê apenas ocorrências atribuídas à sua ambulância
       query += ` WHERE o.ambulancia_id IN (SELECT id FROM ambulancias WHERE user_id = $1)`;
       params.push(user.id);
     } else if (user.perfil === 'maternidade') {
-      // Maternidade vê ocorrências direcionadas a ela
+      // A maternidade vê apenas ocorrências encaminhadas para a sua unidade hospitalar
       query += ` WHERE o.maternidade_destino_id IN (SELECT id FROM maternidades WHERE user_id = $1)`;
       params.push(user.id);
     }
-    // 'operador', 'supervisor', 'administrador' veem tudo
+    // Os perfis 'operador', 'supervisor' e 'administrador' não entram nos IFs acima e veem TODAS as ocorrências
 
+    // Ordenação clínica: primeiro Nível 1 (Vermelho), depois Nível 2 (Amarelo), Nível 3 (Verde) e por fim mais recentes primeiro
     query += ` ORDER BY
       CASE
         WHEN o.prioridade = 'Nível 1 - Vermelho' THEN 1
@@ -243,7 +280,7 @@ const getOccurrences = async (req, res, next) => {
 
     const result = await db.query(query, params);
 
-    // Aplicação estrita de privacidade clínica (se cidadão)
+    // Aplica o filtro de privacidade: se for perfil 'cidadao', apaga condições clínicas e observações pré-natais
     const sanitizedRows = result.rows.map((row) => applyPrivacyFilter(row, user.perfil));
 
     res.json({
@@ -256,12 +293,15 @@ const getOccurrences = async (req, res, next) => {
   }
 };
 
-// 3. Obter Detalhes da Ocorrência por ID (com histórico do ciclo)
+// ============================================================================
+// 3. OBTER DETALHES DE UMA OCORRÊNCIA POR ID (inclui histórico de etapas e SMS)
+// ============================================================================
 const getOccurrenceById = async (req, res, next) => {
   try {
     const { id } = req.params;
     const user = req.user;
 
+    // Busca todos os detalhes da ocorrência + entidade grávida + viatura + maternidade
     const result = await db.query(
       `SELECT o.*,
               g.nome_completo AS gravida_nome,
@@ -301,7 +341,7 @@ const getOccurrenceById = async (req, res, next) => {
 
     const row = result.rows[0];
 
-    // Buscar histórico de transições de estado
+    // Busca a linha temporal completa de transições de estado (Etapas 1 a 6)
     const histResult = await db.query(
       `SELECT h.*, u.nome AS usuario_nome, u.perfil AS usuario_perfil
        FROM ocorrencia_historico_estados h
@@ -311,12 +351,13 @@ const getOccurrenceById = async (req, res, next) => {
       [id]
     );
 
-    // Buscar SMS relacionados
+    // Busca todas as mensagens SMS/USSD enviadas relacionadas com esta ocorrência
     const smsResult = await db.query(
       `SELECT * FROM mensagens_sms_ussd WHERE ocorrencia_id = $1 ORDER BY created_at ASC`,
       [id]
     );
 
+    // Oculta dados clínicos sensíveis caso o utilizador seja um cidadão comum
     const filtered = applyPrivacyFilter(row, user.perfil);
 
     res.json({
@@ -332,12 +373,15 @@ const getOccurrenceById = async (req, res, next) => {
   }
 };
 
-// 4. Etapa 3: Análise e Prioridade (Triagem validada por profissional/operador)
+// ============================================================================
+// 4. ETAPA 3: VALIDAÇÃO DA TRIAGEM E PRIORIDADE PELO OPERADOR
+// ============================================================================
 const validateTriage = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { prioridade, justificativa_prioridade } = req.body;
 
+    // Obriga a informar tanto o nível (Vermelho/Amarelo/Verde) como a justificação clínica
     if (!prioridade || !justificativa_prioridade) {
       return res.status(400).json({
         success: false,
@@ -351,6 +395,7 @@ const validateTriage = async (req, res, next) => {
     }
     const current = currentResult.rows[0];
 
+    // Avança a ocorrência para a Etapa 3 ('Aguardando Despacho') e regista o tempo da primeira resposta
     const updateResult = await db.query(
       `UPDATE ocorrencias
        SET prioridade = $1,
@@ -369,7 +414,7 @@ const validateTriage = async (req, res, next) => {
 
     const updated = updateResult.rows[0];
 
-    // Registrar histórico
+    // Regista o marco da Etapa 3 no histórico de estados
     await db.query(
       `INSERT INTO ocorrencia_historico_estados (ocorrencia_id, etapa, estado_anterior, estado_novo, atualizado_por_usuario_id, descricao_evento, detalhes_json)
        VALUES ($1, 3, $2, 'Aguardando Despacho', $3, $4, $5)`,
@@ -382,6 +427,7 @@ const validateTriage = async (req, res, next) => {
       ]
     );
 
+    // Regista na auditoria com dados anteriores e novos
     await logAudit({
       usuarioId: req.user.id,
       usuarioNome: req.user.nome,
@@ -395,6 +441,7 @@ const validateTriage = async (req, res, next) => {
       detalhes: `Triagem validada como ${prioridade} para ocorrência ${updated.protocolo_codigo}`,
     });
 
+    // Notifica quem acompanha a ocorrência e toda a Central 114
     emitToOccurrence(id, 'occurrence:triaged', updated);
     emitToCentral('occurrence:triaged', updated);
 
@@ -408,7 +455,9 @@ const validateTriage = async (req, res, next) => {
   }
 };
 
-// 5. Etapa 4: Coordenação do Socorro (Atribuir e despachar ambulância)
+// ============================================================================
+// 5. ETAPA 4: COORDENAÇÃO DO SOCORRO (Despachar ambulância para a ocorrência)
+// ============================================================================
 const dispatchAmbulance = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -418,6 +467,7 @@ const dispatchAmbulance = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Selecione uma ambulância para despacho.' });
     }
 
+    // Verifica que tanto a ocorrência como a ambulância escolhida existem
     const ocResult = await db.query('SELECT * FROM ocorrencias WHERE id = $1', [id]);
     if (ocResult.rows.length === 0) {
       return res.status(404).json({ success: false, message: 'Ocorrência não encontrada.' });
@@ -430,7 +480,7 @@ const dispatchAmbulance = async (req, res, next) => {
     }
     const ambulancia = ambResult.rows[0];
 
-    // Atualizar ocorrência
+    // Vincula a ambulância à ocorrência, avança para Etapa 4 e muda estado para 'Ambulância a Caminho'
     const updatedOc = await db.query(
       `UPDATE ocorrencias
        SET ambulancia_id = $1,
@@ -444,7 +494,7 @@ const dispatchAmbulance = async (req, res, next) => {
       [ambulancia_id, req.user.id, id]
     );
 
-    // Atualizar estado da ambulância
+    // Atualiza o estado da viatura para 'A caminho da ocorrência' para não ser despachada para outro caso
     await db.query(
       `UPDATE ambulancias
        SET estado_operacional = 'A caminho da ocorrência',
@@ -453,7 +503,7 @@ const dispatchAmbulance = async (req, res, next) => {
       [ambulancia_id]
     );
 
-    // Histórico de transição
+    // Regista o despacho no histórico da ocorrência
     await db.query(
       `INSERT INTO ocorrencia_historico_estados (ocorrencia_id, etapa, estado_anterior, estado_novo, atualizado_por_usuario_id, descricao_evento, detalhes_json)
        VALUES ($1, 4, $2, 'Ambulância a Caminho', $3, $4, $5)`,
@@ -466,7 +516,7 @@ const dispatchAmbulance = async (req, res, next) => {
       ]
     );
 
-    // SMS de aviso à solicitante
+    // Envia SMS à grávida/solicitante com o código da ambulância e telefone da equipa de resgate
     const sms = `MATERNITY SOS: A ambulância ${ambulancia.codigo_identificacao} está a caminho de ${ocorrencia.bairro}. Contacto da equipa de resgate: ${ambulancia.contato_radio_telefone}.`;
     await db.query(
       `INSERT INTO mensagens_sms_ussd (ocorrencia_id, telefone_destino, tipo, conteudo)
@@ -474,6 +524,7 @@ const dispatchAmbulance = async (req, res, next) => {
       [id, ocorrencia.solicitante_telefone, sms]
     );
 
+    // Regista o despacho na auditoria
     await logAudit({
       usuarioId: req.user.id,
       usuarioNome: req.user.nome,
@@ -485,6 +536,7 @@ const dispatchAmbulance = async (req, res, next) => {
       detalhes: `Despachada ambulância ${ambulancia.codigo_identificacao} para ocorrência ${ocorrencia.protocolo_codigo}`,
     });
 
+    // Emite eventos Socket.IO para atualizar em tempo real o portal da grávida, equipa e Central
     emitToOccurrence(id, 'occurrence:ambulance_assigned', {
       ocorrencia: updatedOc.rows[0],
       ambulancia,
@@ -505,7 +557,9 @@ const dispatchAmbulance = async (req, res, next) => {
   }
 };
 
-// 6. Etapa 5: Encaminhamento (Coordenação com maternidade e aviso prévio)
+// ============================================================================
+// 6. ETAPA 5: ENCAMINHAMENTO HOSPITALAR (Escolher maternidade e emitir aviso prévio)
+// ============================================================================
 const referToMaternity = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -527,6 +581,7 @@ const referToMaternity = async (req, res, next) => {
     }
     const maternidade = matResult.rows[0];
 
+    // Grava a maternidade de destino, marca que foi comunicada previamente e avança para Etapa 5
     const updatedResult = await db.query(
       `UPDATE ocorrencias
        SET maternidade_destino_id = $1,
@@ -544,7 +599,7 @@ const referToMaternity = async (req, res, next) => {
       ]
     );
 
-    // Histórico de transição
+    // Regista o encaminhamento no histórico da ocorrência
     await db.query(
       `INSERT INTO ocorrencia_historico_estados (ocorrencia_id, etapa, estado_anterior, estado_novo, atualizado_por_usuario_id, descricao_evento, detalhes_json)
        VALUES ($1, 5, $2, $3, $4, $5, $6)`,
@@ -558,6 +613,7 @@ const referToMaternity = async (req, res, next) => {
       ]
     );
 
+    // Regista na auditoria
     await logAudit({
       usuarioId: req.user.id,
       usuarioNome: req.user.nome,
@@ -569,6 +625,7 @@ const referToMaternity = async (req, res, next) => {
       detalhes: `Ocorrência ${ocorrencia.protocolo_codigo} encaminhada para ${maternidade.nome}`,
     });
 
+    // Notifica a ocorrência E todos os utilizadores com perfil 'maternidade' para prepararem a sala de parto
     emitToOccurrence(id, 'occurrence:maternity_notified', {
       ocorrencia: updatedResult.rows[0],
       maternidade,
@@ -589,12 +646,15 @@ const referToMaternity = async (req, res, next) => {
   }
 };
 
-// 7. Etapa 4/5/6: Atualizar Estado Operacional (Equipa no local, Transporte, Chegada)
+// ============================================================================
+// 7. ETAPAS 4/5: ATUALIZAR ESTADO OPERACIONAL (Equipa no Local, Em Transporte, Chegada)
+// ============================================================================
 const updateOperationalStatus = async (req, res, next) => {
   try {
     const { id } = req.params;
     const { novo_estado, observacao } = req.body;
 
+    // Lista fechada de transições válidas que a equipa de ambulância pode reportar
     const validStates = [
       'Equipa no Local',
       'Em Transporte para Maternidade',
@@ -614,6 +674,7 @@ const updateOperationalStatus = async (req, res, next) => {
     }
     const oc = ocResult.rows[0];
 
+    // Define qual etapa (4 ou 5) e qual estado correspondente na tabela 'ambulancias' devem ser sincronizados
     let etapa = oc.etapa_atual;
     let ambState = null;
     let updateFields = '';
@@ -622,6 +683,7 @@ const updateOperationalStatus = async (req, res, next) => {
     if (novo_estado === 'Equipa no Local') {
       etapa = 4;
       ambState = 'No local';
+      // Regista a hora em que a equipa chegou junto da gestante
       updateFields = ', tempo_chegada_local = COALESCE(tempo_chegada_local, CURRENT_TIMESTAMP)';
     } else if (novo_estado === 'Em Transporte para Maternidade') {
       etapa = 5;
@@ -631,6 +693,7 @@ const updateOperationalStatus = async (req, res, next) => {
       ambState = 'No local';
     }
 
+    // Atualiza o estado e a etapa da ocorrência no PostgreSQL
     const updateQuery = `
       UPDATE ocorrencias
       SET estado_ocorrencia = $1,
@@ -643,7 +706,7 @@ const updateOperationalStatus = async (req, res, next) => {
 
     const updated = await db.query(updateQuery, params);
 
-    // Se houver ambulância vinculada, sincronizar seu estado operacional
+    // Se existir ambulância atribuída, sincroniza também o estado operacional da viatura
     if (oc.ambulancia_id && ambState) {
       await db.query(
         'UPDATE ambulancias SET estado_operacional = $1, ultima_comunicacao = CURRENT_TIMESTAMP WHERE id = $2',
@@ -651,7 +714,7 @@ const updateOperationalStatus = async (req, res, next) => {
       );
     }
 
-    // Histórico de auditoria do ciclo
+    // Regista a mudança no histórico da ocorrência
     await db.query(
       `INSERT INTO ocorrencia_historico_estados (ocorrencia_id, etapa, estado_anterior, estado_novo, atualizado_por_usuario_id, descricao_evento, detalhes_json)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
@@ -666,6 +729,7 @@ const updateOperationalStatus = async (req, res, next) => {
       ]
     );
 
+    // Emite atualização em tempo real para todos os interessados
     emitToOccurrence(id, 'occurrence:updated', updated.rows[0]);
     emitToCentral('occurrence:updated', updated.rows[0]);
 
@@ -679,7 +743,9 @@ const updateOperationalStatus = async (req, res, next) => {
   }
 };
 
-// 8. Etapa 6: Acompanhamento e Confirmação de Recepção pela Maternidade
+// ============================================================================
+// 8. ETAPA 6: CONFIRMAÇÃO DE RECEPÇÃO NA MATERNIDADE (Conclui o ciclo e liberta viatura)
+// ============================================================================
 const confirmReception = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -691,8 +757,10 @@ const confirmReception = async (req, res, next) => {
     }
     const oc = ocResult.rows[0];
 
+    // Usa o nome digitado no formulário ou o nome do utilizador da maternidade logado
     const nomeResponsavel = responsavel_recepcao || (req.user ? req.user.nome : 'Equipa Obstétrica de Admissão');
 
+    // Fecha o ciclo na Etapa 6 ('Recepção Confirmada') e grava tempo_conclusao para cálculo de KPIs
     const updateResult = await db.query(
       `UPDATE ocorrencias
        SET maternidade_confirmou_recepcao = true,
@@ -707,7 +775,7 @@ const confirmReception = async (req, res, next) => {
       [nomeResponsavel, id]
     );
 
-    // Liberar ambulância vinculada
+    // Liberta imediatamente a ambulância (estado 'Livre') para ficar disponível para novas emergências
     if (oc.ambulancia_id) {
       await db.query(
         "UPDATE ambulancias SET estado_operacional = 'Livre', ultima_comunicacao = CURRENT_TIMESTAMP WHERE id = $1",
@@ -715,7 +783,7 @@ const confirmReception = async (req, res, next) => {
       );
     }
 
-    // Histórico de ciclo concluído
+    // Regista o fecho formal no histórico de estados
     await db.query(
       `INSERT INTO ocorrencia_historico_estados (ocorrencia_id, etapa, estado_anterior, estado_novo, atualizado_por_usuario_id, descricao_evento, detalhes_json)
        VALUES ($1, 6, $2, 'Recepção Confirmada', $3, $4, $5)`,
@@ -728,6 +796,7 @@ const confirmReception = async (req, res, next) => {
       ]
     );
 
+    // Regista na auditoria
     await logAudit({
       usuarioId: req.user.id,
       usuarioNome: req.user.nome,
@@ -739,6 +808,7 @@ const confirmReception = async (req, res, next) => {
       detalhes: `Recepção confirmada na maternidade para ${oc.protocolo_codigo}. Viatura desmobilizada.`,
     });
 
+    // Notifica a ocorrência e a Central que o caso foi concluído com sucesso
     emitToOccurrence(id, 'occurrence:reception_confirmed', updateResult.rows[0]);
     emitToCentral('occurrence:reception_confirmed', updateResult.rows[0]);
 
@@ -752,7 +822,9 @@ const confirmReception = async (req, res, next) => {
   }
 };
 
-// 9. Contingência: Sinalizar Pedido Suspeito (Trote) para Revisão Humana
+// ============================================================================
+// 9. CONTINGÊNCIA: SINALIZAR PEDIDO SUSPEITO (TROTE) PARA REVISÃO HUMANA
+// ============================================================================
 const flagSuspicious = async (req, res, next) => {
   try {
     const { id } = req.params;
@@ -762,6 +834,7 @@ const flagSuspicious = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Indique o motivo da suspeita.' });
     }
 
+    // Marca a ocorrência como suspeita e ativa o alerta para o Supervisor decidir (nunca cancela automaticamente!)
     const result = await db.query(
       `UPDATE ocorrencias
        SET is_suspeita_trote = true,
@@ -794,6 +867,7 @@ const flagSuspicious = async (req, res, next) => {
       detalhes: `Ocorrência colocada sob revisão humana do supervisor: ${motivo_suspeita}`,
     });
 
+    // Envia alerta imediato para o painel do Supervisor
     emitToRole('supervisor', 'supervisor:alert', {
       tipo: 'PEDIDO_SUSPEITO',
       ocorrenciaId: id,
@@ -810,18 +884,23 @@ const flagSuspicious = async (req, res, next) => {
   }
 };
 
-// 10. Contingência: Revisão Humana de Pedido Suspeito pelo Supervisor
+// ============================================================================
+// 10. CONTINGÊNCIA: REVISÃO HUMANA PELO SUPERVISOR (Manter válida ou Cancelar trote)
+// ============================================================================
 const reviewSuspicious = async (req, res, next) => {
   try {
     const { id } = req.params;
-    const { parecer_supervisor, acao } = req.body; // acao: 'MANTER_VALIDA' ou 'CANCELAR_TROTE'
+    // acao esperada: 'MANTER_VALIDA' (volta à fila de despacho) ou 'CANCELAR_TROTE' (encerra como cancelada)
+    const { parecer_supervisor, acao } = req.body;
 
     if (!parecer_supervisor || !acao) {
       return res.status(400).json({ success: false, message: 'Informe o parecer técnico e a decisão.' });
     }
 
+    // Decide o novo estado conforme a deliberação humana do supervisor
     let novoEstado = acao === 'MANTER_VALIDA' ? 'Aguardando Despacho' : 'Cancelada';
 
+    // Regista o parecer técnico, desliga o alerta de supervisão e aplica o novo estado
     const result = await db.query(
       `UPDATE ocorrencias
        SET revisao_supervisor_feita = true,
@@ -845,6 +924,7 @@ const reviewSuspicious = async (req, res, next) => {
       detalhes: `Supervisor avaliou ocorrência. Decisão: ${acao}. Parecer: ${parecer_supervisor}`,
     });
 
+    // Atualiza a fila da Central 114 em tempo real
     emitToCentral('occurrence:updated', result.rows[0]);
 
     res.json({
@@ -857,6 +937,7 @@ const reviewSuspicious = async (req, res, next) => {
   }
 };
 
+// Exporta todos os controladores de ocorrências para occurrences.routes.js
 module.exports = {
   createOccurrence,
   getOccurrences,
